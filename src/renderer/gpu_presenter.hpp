@@ -1,0 +1,44 @@
+#pragma once
+
+#include <renderer/renderer.hpp>
+
+#include <array>
+#include <cstddef>
+#include <cstdint>
+#include <memory>
+#include <span>
+#include <string>
+
+namespace snes2dhd::renderer {
+
+struct PreviewTexture {
+  std::span<const std::uint32_t> pixels;
+  int width = 0;
+  int height = 0;
+};
+
+struct PreviewDraw {
+  std::array<Vertex, 4> vertices;
+  std::size_t texture = 0;
+  unsigned sprite_tag = 0;
+  bool shadow = false;
+  bool repeat = false;
+};
+
+class GpuPresenter {
+public:
+  GpuPresenter();
+  ~GpuPresenter();
+
+  bool init(SDL_Window* window);
+  bool present(std::span<const PreviewTexture> textures, std::span<const PreviewDraw> draws,
+               const Mat4& view_proj, const LightingUniforms& lighting, bool hd, float aspect);
+  const std::string& last_error() const noexcept { return last_error_; }
+
+private:
+  struct State;
+  std::unique_ptr<State> state_;
+  std::string last_error_;
+};
+
+}  // namespace snes2dhd::renderer

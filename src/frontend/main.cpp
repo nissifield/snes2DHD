@@ -1,7 +1,9 @@
 #include <core/core.hpp>
+#include <core/hd_frame.hpp>
 
 #include <frontend/frame_pacer.hpp>
 #include <frontend/gamepad_input.hpp>
+#include <frontend/hd_preview.hpp>
 #include <frontend/keyboard_input.hpp>
 #include <frontend/render_toggle.hpp>
 #include <profile/profile.hpp>
@@ -10,6 +12,7 @@
 #include <SDL3/SDL.h>
 #include <SDL3/SDL_main.h>
 
+#include <algorithm>
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
@@ -163,6 +166,20 @@ auto main(int argc, char** argv) -> int {
     return 1;
   }
 
+  std::vector<std::uint32_t> selectors;
+  if(render_toggle.loaded_profile) {
+    if(!render_toggle.loaded_profile->matches_rom(snes2dhd::loaded_rom_sha256())) {
+      std::fputs("profile does not match this ROM. Using stock 2D.\n", stderr);
+      render_toggle.loaded_profile.reset();
+    } else {
+      for(const auto& scene : render_toggle.loaded_profile->scenes) {
+        if(scene.has_selector) selectors.push_back(scene.wram_addr);
+      }
+      std::sort(selectors.begin(), selectors.end());
+      selectors.erase(std::unique(selectors.begin(), selectors.end()), selectors.end());
+    }
+  }
+
   if(snes2dhd::has_sram()) {
     std::error_code ec;
     if(std::filesystem::exists(srm_path, ec)) {
@@ -185,6 +202,7 @@ auto main(int argc, char** argv) -> int {
 
   SDL_Window* window = nullptr;
   SDL_Renderer* renderer = nullptr;
+  std::optional<snes2dhd::renderer::GpuPresenter> gpu;
   SDL_Texture* texture = nullptr;
   SDL_AudioStream* audio_stream = nullptr;
   SDL_Gamepad* gamepad = open_first_gamepad();
@@ -203,24 +221,69 @@ auto main(int argc, char** argv) -> int {
     if(audio_inited) SDL_QuitSubSystem(SDL_INIT_AUDIO);
     if(texture) SDL_DestroyTexture(texture);
     if(renderer) SDL_DestroyRenderer(renderer);
+    gpu.reset();
     if(window) SDL_DestroyWindow(window);
     snes2dhd::unload();
     SDL_Quit();
     return code;
   };
 
-  auto window_title = [&]() -> std::string {
-    return std::string("snes2dhd ") + render_toggle.mode_label();
+  auto start_stock_renderer = [&] {
+    renderer = SDL_CreateRenderer(window, nullptr);
+    if(!renderer) {
+      sdl_error("SDL_CreateRenderer");
+      return false;
+    }
+    // Pacing follows the audio queue and region frame interval.
+    (void)SDL_SetRenderVSync(renderer, 0);
+    return true;
   };
 
-  if(!SDL_CreateWindowAndRenderer(window_title().c_str(), 768, 672, SDL_WINDOW_RESIZABLE, &window, &renderer)) {
-    sdl_error("SDL_CreateWindowAndRenderer");
+  window = SDL_CreateWindow("snes2dhd [Stock 2D]", 768, 672, SDL_WINDOW_RESIZABLE);
+  if(!window) {
+    sdl_error("SDL_CreateWindow");
     return finish(1);
   }
 
-  // Pacing is driven by audio queue + region frame interval, so keep vsync off
-  // on high-refresh or PAL displays when the backend allows it.
-  (void)SDL_SetRenderVSync(renderer, 0);
+  if(render_toggle.loaded_profile) {
+    gpu.emplace();
+    if(!gpu->init(window)) {
+      std::fprintf(stderr, "HD-2D unavailable. Using stock 2D. %s\n", gpu->last_error().c_str());
+      gpu.reset();
+    }
+  }
+  if(!gpu && !start_stock_renderer()) return finish(1);
+
+  bool showing_hd = false;
+  auto update_title = [&](bool hd) {
+    if(showing_hd == hd) return;
+    showing_hd = hd;
+    if(!SDL_SetWindowTitle(window, hd ? "snes2dhd [HD-2D]" : "snes2dhd [Stock 2D]")) {
+      sdl_error("SDL_SetWindowTitle");
+    }
+  };
+
+  auto draw_stock = [&](const snes2dhd::Frame& frame) {
+    // The SNES can change resolution mid-game.
+    if(!texture || frame.width != texture_width || frame.height != texture_height) {
+      if(texture) SDL_DestroyTexture(texture);
+      texture = SDL_CreateTexture(renderer, SDL_PIXELFORMAT_XRGB8888, SDL_TEXTUREACCESS_STREAMING,
+                                  (int)frame.width, (int)frame.height);
+      if(!texture || !SDL_SetTextureScaleMode(texture, SDL_SCALEMODE_NEAREST) ||
+         !SDL_SetRenderLogicalPresentation(renderer, (int)frame.width, (int)frame.height,
+                                           SDL_LOGICAL_PRESENTATION_LETTERBOX)) return false;
+      texture_width = frame.width;
+      texture_height = frame.height;
+    }
+    return SDL_UpdateTexture(texture, nullptr, frame.pixels.data(), (int)(frame.width * 4)) &&
+           SDL_RenderClear(renderer) && SDL_RenderTexture(renderer, texture, nullptr, nullptr) &&
+           SDL_RenderPresent(renderer);
+  };
+
+  constexpr snes2dhd::renderer::Mat4 identity{{1,0,0,0, 0,1,0,0, 0,0,1,0, 0,0,0,1}};
+  constexpr snes2dhd::renderer::PreviewDraw stock_quad{{
+      snes2dhd::renderer::Vertex{-1, -1, 0, 0, 1}, {1, -1, 0, 1, 1},
+      {1, 1, 0, 1, 0}, {-1, 1, 0, 0, 0}}};
 
   // Audio playback is best-effort so headless/offscreen runs without an audio device still succeed.
   if(SDL_InitSubSystem(SDL_INIT_AUDIO)) {
@@ -248,10 +311,7 @@ auto main(int argc, char** argv) -> int {
         quit = true;
       } else if(event.type == SDL_EVENT_KEY_DOWN && !event.key.repeat) {
         if(event.key.scancode == SDL_SCANCODE_F2) {
-          render_toggle.toggle();
-          if(!SDL_SetWindowTitle(window, window_title().c_str())) {
-            sdl_error("SDL_SetWindowTitle");
-          }
+          if(gpu) snes2dhd::set_hd_frame_capture(render_toggle.toggle(), selectors);
         } else if(event.key.key == SDLK_F5) {
           const auto state = snes2dhd::save_state();
           if(state.empty()) {
@@ -288,10 +348,6 @@ auto main(int argc, char** argv) -> int {
                           snes2dhd::detail::gamepad_buttons(pad_snapshot, focused));
 
     const snes2dhd::Frame& frame = snes2dhd::run_frame();
-    // shortcut: SDL 2D presentation remains active until the GPU shader draw pass lands
-    const snes2dhd::scene::Scene scene =
-        snes2dhd::scene::build_scene(snes2dhd::last_frame_state(), render_toggle.active_profile());
-    (void)scene;
 
     if(audio_stream) {
       const auto samples = snes2dhd::audio_samples();
@@ -304,44 +360,35 @@ auto main(int argc, char** argv) -> int {
       }
     }
 
-    // The SNES can change resolution mid-game, so the texture follows the frame.
-    if(!texture || frame.width != texture_width || frame.height != texture_height) {
-      if(texture) SDL_DestroyTexture(texture);
-      texture = SDL_CreateTexture(renderer, SDL_PIXELFORMAT_XRGB8888, SDL_TEXTUREACCESS_STREAMING,
-                                  (int)frame.width, (int)frame.height);
-      if(!texture) {
-        sdl_error("SDL_CreateTexture");
-        return finish(1);
+    bool hd = false;
+    if(gpu && frame.width && frame.height) {
+      const float stock_aspect = static_cast<float>(frame.width) / static_cast<float>(frame.height);
+      constexpr float hd_aspect = 4.0f / 3.0f;
+      snes2dhd::detail::HdPreview preview;
+      if(render_toggle.hd2d_enabled && snes2dhd::last_hd_frame().valid) {
+        const auto scene = snes2dhd::scene::build_scene(
+            snes2dhd::last_frame_state(), render_toggle.active_profile());
+        preview = snes2dhd::detail::make_hd_preview(snes2dhd::last_hd_frame(), scene, hd_aspect);
       }
-      if(!SDL_SetTextureScaleMode(texture, SDL_SCALEMODE_NEAREST)) {
-        sdl_error("SDL_SetTextureScaleMode");
-        return finish(1);
+      const snes2dhd::renderer::PreviewTexture stock{
+          frame.pixels, static_cast<int>(frame.width), static_cast<int>(frame.height)};
+      hd = !preview.draws.empty();
+      const bool presented = hd
+          ? gpu->present(preview.textures, preview.draws, preview.view_proj, preview.lighting, true, hd_aspect)
+          : gpu->present(std::span(&stock, 1), std::span(&stock_quad, 1), identity, {}, false, stock_aspect);
+      if(!presented) {
+        std::fprintf(stderr, "GPU presentation failed. Using stock 2D. %s\n", gpu->last_error().c_str());
+        gpu.reset();
+        snes2dhd::set_hd_frame_capture(false);
+        if(!start_stock_renderer()) return finish(1);
+        hd = false;
       }
-      if(!SDL_SetRenderLogicalPresentation(renderer, (int)frame.width, (int)frame.height,
-                                           SDL_LOGICAL_PRESENTATION_LETTERBOX)) {
-        sdl_error("SDL_SetRenderLogicalPresentation");
-        return finish(1);
-      }
-      texture_width = frame.width;
-      texture_height = frame.height;
     }
-
-    if(!SDL_UpdateTexture(texture, nullptr, frame.pixels.data(), (int)(frame.width * 4))) {
-      sdl_error("SDL_UpdateTexture");
+    if(!gpu && !draw_stock(frame)) {
+      sdl_error("stock presentation");
       return finish(1);
     }
-    if(!SDL_RenderClear(renderer)) {
-      sdl_error("SDL_RenderClear");
-      return finish(1);
-    }
-    if(!SDL_RenderTexture(renderer, texture, nullptr, nullptr)) {
-      sdl_error("SDL_RenderTexture");
-      return finish(1);
-    }
-    if(!SDL_RenderPresent(renderer)) {
-      sdl_error("SDL_RenderPresent");
-      return finish(1);
-    }
+    update_title(hd);
 
     if(quit_after) {
       if(++frames >= quit_after) break;

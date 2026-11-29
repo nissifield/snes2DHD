@@ -18,6 +18,8 @@ auto PPU::Object::render() -> void {
 
   u32 itemCount = 0;
   u32 tileCount = 0;
+  const bool capture = self.layerCapture.scanline != nullptr;
+  u8 tileOwner[34];
   for(u32 n : range(32)) items[n].valid = false;
   for(u32 n : range(34)) tiles[n].valid = false;
 
@@ -89,6 +91,7 @@ auto PPU::Object::render() -> void {
       tile.data.bit(16,31) = self.vram[address + 8];
 
       if(tileCount++ >= 34) break;
+      if(capture) tileOwner[tileCount - 1] = (u8)item.index + 1;
       tiles[tileCount - 1] = tile;
     }
   }
@@ -98,6 +101,7 @@ auto PPU::Object::render() -> void {
 
   n8 palette[448];
   n8 priority[448];
+  u8 owner[256];
 
   for(u32 n : range(34)) {
     auto& tile = tiles[n];
@@ -115,6 +119,7 @@ auto PPU::Object::render() -> void {
         if(color) {
           palette[tileX] = tile.palette + color;
           priority[tileX] = io.priority[tile.priority];
+          if(capture) owner[tileX] = tileOwner[n];
         }
       }
       tileX++;
@@ -125,7 +130,15 @@ auto PPU::Object::render() -> void {
     u32 xp = x + abs(x1);
     if(!priority[xp]) continue;
     n8 source = palette[xp] < 192 ? PPU::Source::OBJ1 : PPU::Source::OBJ2;
-    if(io.aboveEnable && !windowAbove[xp]) self.dac.plotAbove(xp, source, priority[xp], self.dac.cgram[palette[xp]]);
+    if(io.aboveEnable && !windowAbove[xp]) {
+      if(capture) {
+        auto& cap = self.layerCapture;
+        cap.spriteOwner[xp] = owner[xp];
+        cap.sprites[xp] = self.dac.cgram[palette[xp]];
+        if(priority[xp] > cap.priorities[4]) cap.priorities[4] = priority[xp];
+      }
+      self.dac.plotAbove(xp, source, priority[xp], self.dac.cgram[palette[xp]]);
+    }
     if(io.belowEnable && !windowBelow[xp]) self.dac.plotBelow(xp, source, priority[xp], self.dac.cgram[palette[xp]]);
   }
 }

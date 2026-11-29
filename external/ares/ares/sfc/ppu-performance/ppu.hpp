@@ -64,6 +64,15 @@ struct PPU : PPUBase::Implementation, PPUcounter {
 //private:
   struct Source { enum : u32 { BG1, BG2, BG3, BG4, OBJ1, OBJ2, COL }; };
 
+  struct LayerCapture {
+    void* context = nullptr;
+    void (*scanline)(void*, const PPU&) = nullptr;
+    u16 backgrounds[4][256]{};  // bit 15 identifies an opaque 15-bit color
+    u16 sprites[256]{};
+    u8 spriteOwner[256]{};  // OAM index plus one
+    u8 priorities[5]{};
+  } layerCapture;
+
   n32 renderingCycle;
 
   struct {

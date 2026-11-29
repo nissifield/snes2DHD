@@ -40,6 +40,8 @@ auto PPU::load(Node::Object parent) -> void {
 }
 
 auto PPU::unload() -> void {
+  layerCapture.scanline = nullptr;
+  layerCapture.context = nullptr;
   debugger.unload(node);
   vramSize.reset();
   deepBlackBoost.reset();
@@ -66,6 +68,11 @@ auto PPU::main() -> void {
   if(vcounter() && vcounter() < vdisp() && !runAhead()) {
     step(renderingCycle);
     mosaic.scanline();
+    if(layerCapture.scanline) {
+      for(auto& layer : layerCapture.backgrounds) for(auto& pixel : layer) pixel = 0;
+      for(auto& owner : layerCapture.spriteOwner) owner = 0;
+      for(auto& priority : layerCapture.priorities) priority = 0;
+    }
     dac.prepare();
     if(!io.displayDisable) {
       bg1.render();
@@ -75,6 +82,7 @@ auto PPU::main() -> void {
       obj.render();
     }
     dac.render();
+    if(layerCapture.scanline) layerCapture.scanline(layerCapture.context, *this);
   }
 
   if(vcounter() == vdisp()) {

@@ -74,6 +74,10 @@ auto PPU::DAC::blend(n15 x, n15 y, bool halve) const -> n15 {
 }
 
 inline auto PPU::DAC::plotAbove(n9 x, n8 source, n8 priority, n15 color) -> void {
+  if(auto& cap = self.layerCapture; cap.scanline && source < PPU::Source::OBJ1 && x < 256) {
+    cap.backgrounds[source][x] = (u16)color | 0x8000;
+    if(priority > cap.priorities[source]) cap.priorities[source] = priority;
+  }
   if(priority > above[x].priority) above[x] = {source, priority, color};
 }
 

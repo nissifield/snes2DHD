@@ -6,9 +6,9 @@ An open-source SNES emulator being built to present unmodified games in an HD-2D
 
 **Built on [ares](https://github.com/ares-emulator/ares).** snes2DHD uses the ares SNES emulation core, developed by the ares team, Near and other contributors. Our work builds on their emulator rather than reimplementing SNES emulation.
 
-**Pre-alpha — M1 (It plays) in progress. Nothing playable yet.**
+**Pre-alpha — experimental Linux builds.**
 
-Built so far: the vendored ares SNES core, a headless test harness with frame-hash tests on licensed homebrew ROMs, an SDL3 window showing stock 2D frames, fixed keyboard input for controller 1, and Linux packaging with technical-preview builds. Still missing for M1: audio, save states and the tap/FrameState capture. There is no HD-2D renderer yet.
+The SDL3 frontend plays supported cartridges in stock 2D with audio, controller input and save states. The [M2 Linux preview](./docs/m2-preview.md) adds an experimental Vulkan renderer and original demos for flat layers, sprites and Mode 7.
 
 The banner is original concept art, not emulator output.
 
@@ -20,9 +20,9 @@ Our first showcase targets are **Terranigma (PAL/EU)** and **Chrono Trigger (US)
 
 ## Play
 
-Bring your own legally obtained ROM. Linux technical previews are on the [releases page](https://github.com/nissifield/snes2DHD/releases). Each preview is a prerelease named `nightly-<sha12>` after the commit it was built from, and contains a Linux binary tarball, the matching source tarball and `SHA256SUMS`.
+Bring your own legally obtained ROM or generate the original test scenes from the [M2 preview guide](./docs/m2-preview.md). Linux previews are on the [releases page](https://github.com/nissifield/snes2DHD/releases) with a binary tarball, the matching source tarball and `SHA256SUMS`.
 
-Technical previews are not playable: there is no audio or save-state support yet. The Linux binary needs a recent glibc (Fedora 44 era) and SDL3 from your distribution; it is not a portable build. There are no Windows builds.
+The Linux x86-64 binary needs a Fedora 44-era runtime and SDL3 from your distribution. The M2 preview uses Vulkan for HD-2D. Press **F2** with a matching profile to switch modes, **F5** to save and **F9** to load.
 
 Controller 1 uses the keyboard or the first connected standard gamepad while the window has focus:
 
@@ -35,7 +35,7 @@ Controller 1 uses the keyboard or the first connected standard gamepad while the
 | Enter | Start | Start |
 | Right Shift | Back / Select | Select |
 
-When playable builds arrive, follow the [playtesting guide](./docs/playtesting.md) to compare profile output with stock 2D and report problems.
+Follow the [playtesting guide](./docs/playtesting.md) to compare profile output with stock 2D and report problems.
 
 ## Contribute in 2 minutes
 

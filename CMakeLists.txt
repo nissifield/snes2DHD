@@ -102,8 +102,8 @@ add_executable(test_scene_builder tests/scene/test_scene_builder.cpp)
 target_link_libraries(test_scene_builder PRIVATE snes2dhd_scene snes2dhd_tools)
 
 find_package(SDL3 REQUIRED CONFIG COMPONENTS SDL3)
-add_executable(snes2dhd src/frontend/main.cpp)
-target_link_libraries(snes2dhd PRIVATE snes2dhd_core snes2dhd_scene SDL3::SDL3)
+add_executable(snes2dhd src/frontend/main.cpp src/frontend/hd_preview.cpp)
+target_link_libraries(snes2dhd PRIVATE snes2dhd_core snes2dhd_renderer SDL3::SDL3)
 
 add_executable(test_keyboard_input tests/frontend/test_keyboard_input.cpp)
 target_include_directories(test_keyboard_input PRIVATE ${CMAKE_SOURCE_DIR}/src)
@@ -118,7 +118,11 @@ target_include_directories(test_frame_pacer PRIVATE ${CMAKE_SOURCE_DIR}/src)
 add_executable(test_render_toggle tests/frontend/test_render_toggle.cpp)
 target_link_libraries(test_render_toggle PRIVATE snes2dhd_scene)
 
+add_executable(test_hd_frame tests/frontend/test_hd_frame.cpp)
+target_link_libraries(test_hd_frame PRIVATE snes2dhd_core)
+
 add_library(snes2dhd_renderer STATIC
+  src/renderer/gpu_presenter.cpp
   src/renderer/renderer.cpp
   src/renderer/post_fx.cpp
   src/renderer/voxel_mesh.cpp
@@ -167,6 +171,20 @@ add_test(NAME frame_pacer
 add_test(NAME render_toggle
   COMMAND $<TARGET_FILE:test_render_toggle>
 )
+add_test(NAME make_m2_demo
+  COMMAND Python3::Interpreter ${CMAKE_SOURCE_DIR}/tests/frontend/make_m2_demo_rom.py
+          ${CMAKE_BINARY_DIR}/m2-demo.sfc ${CMAKE_BINARY_DIR}/m2-demo.json
+)
+set_tests_properties(make_m2_demo PROPERTIES FIXTURES_SETUP m2_demo)
+add_test(NAME make_m2_mode7_demo
+  COMMAND Python3::Interpreter ${CMAKE_SOURCE_DIR}/tests/frontend/make_m2_demo_rom.py --mode7
+          ${CMAKE_BINARY_DIR}/m2-mode7.sfc ${CMAKE_BINARY_DIR}/m2-mode7.json
+)
+set_tests_properties(make_m2_mode7_demo PROPERTIES FIXTURES_SETUP m2_mode7)
+add_test(NAME hd_frame
+  COMMAND $<TARGET_FILE:test_hd_frame> ${CMAKE_BINARY_DIR}/m2-demo.sfc ${CMAKE_BINARY_DIR}/m2-mode7.sfc
+)
+set_tests_properties(hd_frame PROPERTIES FIXTURES_REQUIRED "m2_demo;m2_mode7")
 add_test(NAME profile_loader
   COMMAND $<TARGET_FILE:test_profile>
 )
@@ -193,4 +211,10 @@ add_test(NAME frontend_smoke
   COMMAND ${CMAKE_COMMAND} -E env SDL_VIDEO_DRIVER=offscreen $<TARGET_FILE:snes2dhd> --quit-after 120 ${CMAKE_BINARY_DIR}/min.sfc
 )
 set_tests_properties(frontend_smoke PROPERTIES FIXTURES_REQUIRED min_rom TIMEOUT 120)
+add_test(NAME frontend_profile_mismatch
+  COMMAND ${CMAKE_COMMAND} -E env SDL_VIDEO_DRIVER=offscreen SDL_AUDIO_DRIVER=dummy
+          $<TARGET_FILE:snes2dhd> --quit-after 3 --profile ${CMAKE_BINARY_DIR}/m2-demo.json
+          ${CMAKE_BINARY_DIR}/min.sfc
+)
+set_tests_properties(frontend_profile_mismatch PROPERTIES FIXTURES_REQUIRED "min_rom;m2_demo" TIMEOUT 30)
 add_test(NAME frame_hashes COMMAND Python3::Interpreter ${CMAKE_SOURCE_DIR}/tests/roms/check_frame_hashes.py --headless $<TARGET_FILE:snes2dhd-headless> --roms ${CMAKE_BINARY_DIR}/test-roms --golden ${CMAKE_SOURCE_DIR}/tests/golden/frame-hashes.txt)

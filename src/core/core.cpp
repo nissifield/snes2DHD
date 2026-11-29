@@ -1,8 +1,10 @@
 #include "core.hpp"
 
+#include <core/hd_frame.hpp>
 #include <core/tap_adapter.hpp>
 
 #include <ares/ares.hpp>
+#include <nall/hash/sha256.hpp>
 #include <sfc/sfc.hpp>
 
 // ares.cpp.in includes these framework sources itself, after ares.hpp.
@@ -65,6 +67,17 @@ struct HeadlessPlatform : ares::Platform {
   std::size_t expected_state_size = 0;
   TapAdapter tap;
   std::uint64_t frame_index = 0;
+  std::string rom_sha256;
+  HdFrame hd_frame;
+  bool hd_enabled = false, hd_has_scene = false, hd_unsupported = false, hd_saw_blank = false;
+  unsigned hd_rows = 0;
+  std::array<std::vector<std::uint32_t>, 16> hd_palette;
+  std::array<std::uint8_t, 544> hd_oam{};
+  std::array<std::uint16_t, 32768> hd_vram{};
+  std::array<std::uint16_t, 256> hd_mode7_palette{};
+  std::array<bool, 128> hd_sprite_seen{};
+  std::vector<std::uint32_t> hd_wram;
+  std::uint8_t hd_obsel = 0, hd_m7sel = 0, hd_mode7_brightness = 0;
 
   auto pak(ares::Node::Object node) -> std::shared_ptr<nall::vfs::directory> override {
     return node->name() == "Super Famicom" ? system_pak : cartridge_pak;
@@ -115,6 +128,176 @@ struct HeadlessPlatform : ares::Platform {
 
 std::unique_ptr<HeadlessPlatform> instance;
 ares::Node::System root;
+
+using CapturePPU = ares::SuperFamicom::PPUPerformance;
+constexpr unsigned HdWidth = 256;
+constexpr unsigned Mode7MapSize = 1024;
+
+auto hd_color_row(HeadlessPlatform& platform, const CapturePPU& ppu) -> const std::vector<std::uint32_t>& {
+  const unsigned brightness = ppu.io.displayBrightness;
+  auto& colors = platform.hd_palette[brightness];
+  if(colors.empty()) {
+    colors.resize(32768);
+    auto& color_ppu = ares::SuperFamicom::ppuPerformanceImpl;
+    for(unsigned i = 0; i < colors.size(); ++i) {
+      const std::uint64_t rgb = color_ppu.color((brightness << 15) | i);
+      colors[i] = static_cast<std::uint32_t>(((rgb >> 24) & 0xff0000u) | ((rgb >> 16) & 0xff00u) | ((rgb >> 8) & 0xffu));
+    }
+  }
+  return colors;
+}
+
+auto capture_hd_scene(HeadlessPlatform& platform, const CapturePPU& ppu, unsigned y, bool mode7) -> void {
+  auto& tap = platform.tap;
+  auto write = [&](std::uint16_t addr, unsigned data) { tap.record_reg_write(y, addr, static_cast<std::uint8_t>(data)); };
+  auto write16 = [&](std::uint16_t addr, unsigned data) { write(addr, data); write(addr, data >> 8); };
+  const auto& obj = ppu.obj.io;
+  platform.hd_obsel = (obj.tiledataAddress >> 13) | (obj.nameselect << 3) | (obj.baseSize << 5);
+  write(0x2101, platform.hd_obsel);
+  write(0x2105, ppu.io.bgMode);
+  write(0x212c, (ppu.obj.io.aboveEnable << 4) | (ppu.bg4.io.aboveEnable << 3) | (ppu.bg3.io.aboveEnable << 2)
+                | (ppu.bg2.io.aboveEnable << 1) | ppu.bg1.io.aboveEnable);
+  if(mode7) {
+    write(0x211a, platform.hd_m7sel);
+    write16(0x210d, ppu.mode7.hoffset);
+    write16(0x210e, ppu.mode7.voffset);
+    write16(0x211b, ppu.mode7.a);
+    write16(0x211c, ppu.mode7.b);
+    write16(0x211d, ppu.mode7.c);
+    write16(0x211e, ppu.mode7.d);
+    write16(0x211f, ppu.mode7.hcenter);
+    write16(0x2120, ppu.mode7.vcenter);
+  }
+
+  auto& oam = ares::SuperFamicom::ppuPerformanceImpl.obj.oam;
+  for(unsigned i = 0; i < platform.hd_oam.size(); ++i) platform.hd_oam[i] = oam.read(i);
+  for(const auto addr : platform.hd_wram) {
+    const auto offset = (addr >= 0x7e0000u && addr <= 0x7fffffu) ? addr - 0x7e0000u : addr;
+    if(offset < 0x20000u) tap.record_mem_write(y, MemorySpace::Wram, addr, ares::SuperFamicom::cpu.wram[offset]);
+  }
+}
+
+auto capture_mode7_map(HeadlessPlatform& platform, const CapturePPU& ppu,
+                       const std::vector<std::uint32_t>& colors) -> void {
+  auto& map = platform.hd_frame.mode7_map;
+  const auto& previous_vram = platform.hd_vram;
+  auto& previous_palette = platform.hd_mode7_palette;
+  const unsigned brightness = ppu.io.displayBrightness;
+  if(!map.empty() && platform.hd_mode7_brightness == brightness
+      && std::equal(previous_palette.begin(), previous_palette.end(), ppu.dac.cgram)
+      && std::equal(previous_vram.begin(), previous_vram.end(), ppu.vram.data)) return;
+  platform.hd_mode7_brightness = brightness;
+  std::copy_n(ppu.dac.cgram, previous_palette.size(), previous_palette.begin());
+  map.resize(Mode7MapSize * Mode7MapSize);
+  std::array<std::uint32_t, 256> palette{};
+  for(unsigned i = 1; i < palette.size(); ++i) palette[i] = 0xff000000u | colors[ppu.dac.cgram[i]];
+  const auto& vram = ppu.vram.data;
+  for(unsigned y = 0; y < Mode7MapSize; ++y) {
+    const unsigned tile_row = (y / 8u) * 128u, tile_y = (y % 8u) * 8u;
+    for(unsigned x = 0; x < Mode7MapSize; x += 8u) {
+      const unsigned tile = vram[tile_row + x / 8u] & 0xffu;
+      for(unsigned sub = 0; sub < 8u; ++sub) {
+        map[y * Mode7MapSize + x + sub] = palette[vram[tile * 64u + tile_y + sub] >> 8];
+      }
+    }
+  }
+}
+
+auto capture_hd_scanline(void* context, const CapturePPU& ppu) -> void {
+  auto& platform = *static_cast<HeadlessPlatform*>(context);
+  auto& frame = platform.hd_frame;
+  const unsigned y = ppu.vcounter() - 1u;
+  const unsigned height = ppu.vdisp() - 1u;
+  if(platform.hd_rows++ == 0) {
+    frame.width = HdWidth;
+    frame.height = height;
+    const std::size_t size = HdWidth * height;
+    for(auto& layer : frame.backgrounds) layer.resize(size);
+    frame.sprites.resize(size);
+    frame.backdrop.resize(size);
+    platform.tap.begin_frame(platform.frame_index, frame.width, frame.height);
+  }
+  if(y + 1u != platform.hd_rows || height != frame.height || y >= height || ppu.hires() || ppu.interlace()) {
+    platform.hd_unsupported = true;
+    return;
+  }
+  if(platform.hd_unsupported) return;
+  const bool blank = ppu.io.displayDisable;
+  const bool mode7 = ppu.io.bgMode == 7 && ppu.bg1.io.aboveEnable;
+  const auto m7sel = static_cast<std::uint8_t>((ppu.mode7.repeat << 6) | (ppu.mode7.vflip << 1) | ppu.mode7.hflip);
+  platform.hd_saw_blank |= blank;
+  if(platform.hd_has_scene && !blank && frame.mode7 != mode7) {
+    platform.hd_unsupported = true;
+    return;
+  }
+  const auto& layer_window = ppu.bg1.window;
+  if((frame.mode7 || (!blank && mode7))
+      && (platform.hd_saw_blank || ppu.io.extbg || ppu.dac.io.directColor || ppu.mode7.repeat >= 2u
+          || ppu.bg1.io.mosaicEnable || (layer_window.aboveEnable && (layer_window.oneEnable || layer_window.twoEnable))
+          || !std::all_of(ppu.dac.windowAbove, ppu.dac.windowAbove + HdWidth, [](bool enabled) { return enabled; })
+          || (platform.hd_has_scene && (m7sel != platform.hd_m7sel || ppu.io.displayBrightness != platform.hd_mode7_brightness
+              || !std::equal(platform.hd_mode7_palette.begin(), platform.hd_mode7_palette.end(), ppu.dac.cgram))))) {
+    platform.hd_unsupported = true;
+    return;
+  }
+  const auto& colors = hd_color_row(platform, ppu);
+  if(!blank && !platform.hd_has_scene) {
+    frame.mode7 = mode7;
+    platform.hd_m7sel = m7sel;
+    capture_hd_scene(platform, ppu, y, mode7);
+    if(mode7) capture_mode7_map(platform, ppu, colors);
+    std::copy_n(ppu.vram.data, platform.hd_vram.size(), platform.hd_vram.begin());
+    platform.hd_has_scene = true;
+  }
+
+  const auto& capture = ppu.layerCapture;
+  for(unsigned layer = 0; layer < frame.priorities.size(); ++layer) {
+    frame.priorities[layer] = std::max(frame.priorities[layer], static_cast<unsigned>(capture.priorities[layer]));
+  }
+  const std::uint32_t backdrop = 0xff000000u | colors[ppu.dac.cgram[0]];
+  for(unsigned x = 0; x < HdWidth; ++x) {
+    const unsigned offset = y * HdWidth + x;
+    const bool visible = !blank && ppu.dac.windowAbove[x];
+    if(!blank && ppu.dac.windowBelow[x] && ppu.dac.io.colorEnable[ppu.dac.above[x].source]) platform.hd_unsupported = true;
+    frame.backdrop[offset] = visible ? backdrop : 0xff000000u;
+    for(unsigned layer = 0; layer < frame.backgrounds.size(); ++layer) {
+      const auto color = capture.backgrounds[layer][x];
+      frame.backgrounds[layer][offset] = visible && (color & 0x8000u) ? (0xff000000u | colors[color & 0x7fffu]) : 0u;
+    }
+    const auto owner = capture.spriteOwner[x];
+    frame.sprites[offset] = visible && owner ? (static_cast<std::uint32_t>(owner) << 24) | colors[capture.sprites[x]] : 0u;
+    if(visible && owner) platform.hd_sprite_seen[owner - 1u] = true;
+  }
+}
+
+auto finish_hd_frame(HeadlessPlatform& platform) -> void {
+  auto& frame = platform.hd_frame;
+  frame.valid = !platform.hd_unsupported && platform.hd_has_scene && platform.hd_rows == frame.height;
+  if(!frame.valid) {
+    frame.mode7 = false;
+    frame.mode7_map.clear();
+    platform.tap.begin_frame(platform.frame_index, frame.width, frame.height);
+    return;
+  }
+  if(!frame.mode7) frame.mode7_map.clear();
+  auto& tap = platform.tap;
+  const auto& oam = platform.hd_oam;
+  for(unsigned i = 512; i < oam.size(); ++i) tap.record_mem_write(0, MemorySpace::Oam, i, oam[i]);
+  for(unsigned i = 0; i < platform.hd_sprite_seen.size(); ++i) {
+    if(!platform.hd_sprite_seen[i]) continue;
+    for(unsigned j = 0; j < 4; ++j) tap.record_mem_write(0, MemorySpace::Oam, i * 4u + j, oam[i * 4u + j]);
+    const unsigned tile = oam[i * 4u + 2u], attr = oam[i * 4u + 3u];
+    const unsigned base = (platform.hd_obsel & 7u) << 14u;
+    const unsigned gap = ((platform.hd_obsel >> 3u) & 3u) << 13u;
+    const unsigned byte_address = base + ((attr & 1u) ? 0x2000u + gap : 0u) + tile * 32u;
+    for(unsigned j = 0; j < 32u; j += 2u) {
+      const unsigned offset = (byte_address + j) & 0xffffu;
+      const auto word = platform.hd_vram[offset / 2u];
+      tap.record_mem_write(0, MemorySpace::Vram, offset, static_cast<std::uint8_t>(word));
+      tap.record_mem_write(0, MemorySpace::Vram, offset + 1u, static_cast<std::uint8_t>(word >> 8u));
+    }
+  }
+}
 
 struct CartridgeInfo {
   Region region = Region::NTSC;
@@ -333,6 +516,9 @@ std::string load(const std::string& rom_path) {
   const auto info = detect_cartridge(rom);
 
   instance = std::make_unique<HeadlessPlatform>();
+  nall::Hash::SHA256 sha256;
+  sha256.input(raw_rom);
+  instance->rom_sha256 = static_cast<const char*>(sha256.digest());
   instance->detected_region = info.region;
   instance->detected_mapping = info.mapping;
   instance->system_pak = make_system_pak();
@@ -416,17 +602,47 @@ void set_buttons(std::uint16_t buttons) {
   instance->button_mask = buttons & 0x0fff;
 }
 
+void set_hd_frame_capture(bool enabled, std::span<const std::uint32_t> wram) {
+  if(!instance) return;
+  instance->hd_enabled = enabled;
+  instance->hd_frame.valid = false;
+  instance->hd_wram.assign(wram.begin(), wram.end());
+}
+
+const HdFrame& last_hd_frame() {
+  static const HdFrame empty{};
+  return instance ? instance->hd_frame : empty;
+}
+
+std::string_view loaded_rom_sha256() {
+  return instance ? std::string_view(instance->rom_sha256) : std::string_view{};
+}
+
 const Frame& run_frame() {
   std::unique_lock lock(instance->mutex);
   instance->frame_ready = false;
   instance->audio_samples.clear();
+  auto& capture = ares::SuperFamicom::ppuPerformanceImpl.layerCapture;
+  if(instance->hd_enabled) {
+    instance->hd_rows = 0;
+    instance->hd_has_scene = instance->hd_unsupported = instance->hd_saw_blank = false;
+    instance->hd_frame.priorities = {};
+    instance->hd_frame.mode7 = instance->hd_frame.valid = false;
+    instance->hd_sprite_seen = {};
+    capture.context = instance.get();
+    capture.scanline = capture_hd_scanline;
+  }
   root->run();
+  capture.scanline = nullptr;
+  capture.context = nullptr;
   instance->frame_condition.wait(lock, [&] { return instance->frame_ready; });
-  // shortcut: per-scanline ares PPU tap writes attach when the patches/ares/ hook lands
-  instance->tap.begin_frame(
-      instance->frame_index++,
-      static_cast<std::uint16_t>(instance->frame.width),
-      static_cast<std::uint16_t>(instance->frame.height));
+  if(instance->hd_enabled) {
+    finish_hd_frame(*instance);
+  } else {
+    instance->tap.begin_frame(instance->frame_index, static_cast<std::uint16_t>(instance->frame.width),
+                              static_cast<std::uint16_t>(instance->frame.height));
+  }
+  ++instance->frame_index;
   return instance->frame;
 }
 
@@ -482,6 +698,7 @@ std::string load_state(std::span<const std::uint8_t> data) {
   if(!root->unserialize(s)) {
     return "invalid save state: ares rejected state buffer";
   }
+  instance->hd_frame.valid = false;
   return {};
 }
 
