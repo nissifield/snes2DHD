@@ -1,10 +1,10 @@
 # Playtesting
 
-**M1 technical preview — not yet playable.** Available now on Linux: a stock 2D SDL3 window (`snes2dhd`), fixed keyboard input for Controller 1, and the headless test runner (`snes2dhd-headless`). Audio, save states, tap/FrameState capture and HD-2D profiles are not implemented yet; profile comparisons become useful when profiles arrive in M3. The steps below describe that planned workflow.
+The Linux build supports stock 2D playback, audio, save states and Controller 1 keyboard and gamepad input. The [M2 preview guide](./m2-preview.md) explains how to reproduce both original HD-2D test scenes.
 
 ## Get the technical preview
 
-Download the latest Linux technical preview from the [releases page](https://github.com/nissifield/snes2DHD/releases). Each preview is an immutable prerelease named `nightly-<sha12>` after the commit it was built from, containing a Linux binary tarball (`snes2dhd-linux-x86_64.tar.gz`, requiring a Fedora 44-era glibc and system SDL3), the matching source tarball and `SHA256SUMS`. There are no Windows builds. Bring your own legally obtained ROM.
+Download a Linux preview from the [releases page](https://github.com/nissifield/snes2DHD/releases). It includes a Linux binary tarball (`snes2dhd-linux-x86_64.tar.gz`, requiring a Fedora 44-era runtime and system SDL3), the matching source tarball and `SHA256SUMS`. For game playtests, bring your own legally obtained ROM.
 
 ## Check your ROM revision
 
@@ -26,7 +26,7 @@ Compare the full hash locally with the profile's supported ROM hashes to check t
 
 ## Compare profile on and off
 
-Once a profile is available, open the game and toggle the profile **on/off** at the same scene. Compare it with stock 2D: look for missing tiles, misplaced sprites, distracting lighting or depth, and anything that makes the game harder to read. Note the profile version you used.
+On the M2 preview, launch with `snes2dhd --profile /path/to/profile.json /path/to/game.sfc` and press **F2** to switch between stock 2D and HD-2D in the same scene. Look for missing tiles, misplaced sprites, distracting lighting or depth, and anything that makes the game harder to read. Note the profile and preview version you used.
 
 ## File a Playtest report
 

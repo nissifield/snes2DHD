@@ -4,6 +4,7 @@
 
 #include <algorithm>
 #include <array>
+#include <cmath>
 #include <cstddef>
 #include <limits>
 #include <numeric>
@@ -26,6 +27,10 @@ struct Surface {
   Bounds bounds;
   bool ground = false;
 };
+
+auto safe_depth(float value) -> float {
+  return std::isfinite(value) ? std::clamp(value, -10000.0f, 10000.0f) : 0.0f;
+}
 
 }  // namespace
 
@@ -63,7 +68,7 @@ HdPreview make_hd_preview(const HdFrame& frame, const scene::Scene& scene, float
     const bool ground = layer == 0 && frame.mode7;
     const bool has_map = ground && frame.mode7_map.size() == 1024u * 1024u && scene.mode7.has_value();
     if(ground && plane.tilt_deg == 0.0f) plane.tilt_deg = 60.0f;
-    if(has_map) plane.depth += 0.8f;
+    plane.depth = safe_depth(plane.depth + (has_map ? 0.8f : 0.0f));
     geometry.planes.push_back(plane);
     const auto texture = has_map ? add_texture(frame.mode7_map, 1024, 1024)
                                  : add_texture(frame.backgrounds[layer], width, height);
@@ -92,7 +97,7 @@ HdPreview make_hd_preview(const HdFrame& frame, const scene::Scene& scene, float
       const auto& b = bounds[i];
       if(b.left >= b.right || b.top >= b.bottom) continue;
       const auto* rule = rules[i];
-      const float depth = rule ? rule->depth : 0.0f;
+      const float depth = rule ? safe_depth(rule->depth) : 0.0f;
       geometry.billboards.push_back({static_cast<std::uint8_t>(i), static_cast<float>(b.left),
           static_cast<float>(b.top), depth, static_cast<float>(b.right - b.left),
           static_cast<float>(b.bottom - b.top), false});
