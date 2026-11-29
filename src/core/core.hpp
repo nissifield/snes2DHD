@@ -2,6 +2,7 @@
 
 #include <core/frame_state.hpp>
 
+#include <array>
 #include <cstdint>
 #include <span>
 #include <string>
@@ -81,6 +82,17 @@ struct HdMode7Settings {
   std::uint32_t mosaic = 1;
   std::uint32_t bg_grad = 0;
   std::uint32_t wind_rad = 0;
+  std::uint32_t ws_mode = 0;     // Off, Mode 7 only, or all modes.
+  std::uint32_t widescreen = 0;  // Pixels per side through 200, otherwise width * 100 + height.
+  bool ws_aspect = false;
+  std::array<std::uint32_t, 4> ws_bg = {1, 1, 1, 1};
+  std::uint32_t ws_obj = 0;
+  std::uint32_t ws_bg_col = 1;
+  std::uint32_t ws_marker = 0;
+  std::uint32_t ws_marker_alpha = 1;
+  std::uint32_t igwin = 0;
+  std::uint32_t igwinx = 128;
+  bool strwin = false;
 
   bool operator==(const HdMode7Settings&) const = default;
 };

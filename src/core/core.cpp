@@ -1,6 +1,9 @@
 #include "core.hpp"
+#include "core/bsnes_hd_bg.hpp"
 #include "core/bsnes_hd_line.hpp"
 #include "core/bsnes_hd_mode7.hpp"
+#include "core/bsnes_hd_obj.hpp"
+#include "core/bsnes_hd_widescreen.hpp"
 #include "core/bsnes_hd_window.hpp"
 
 #include <core/tap_adapter.hpp>
@@ -73,17 +76,23 @@ struct HeadlessPlatform : ares::Platform {
   struct HdAuxLine {
     struct Pixel15 { std::uint8_t source = HdSource::COL, priority = 0; std::uint16_t color = 0; };
     bool is_mode7_hd = false, defer_hd = false, extbg = false, hires = false;
+    bool use_ws_hd = false, m7_fallback = false;
     std::uint8_t brightness = 0;
     std::array<std::uint16_t, kMode7CgramWords> cgram{};
     std::array<bool, kMode7ScreenWidth> bg1_win_above{}, bg1_win_below{}, bg2_win_above{}, bg2_win_below{};
     std::array<bool, kMode7ScreenWidth> col_win_above{}, col_win_below{};
     std::array<Pixel15, kMode7ScreenWidth> above{}, below{};
+    HdBgLineState bg_line{};
+    std::array<HdBgLayerState, 4> bg_layers{};
+    HdObjLineState obj_line{};
+    std::array<HdOamObject, 128> oam{};
   };
 
   struct HdState {
     HdMode7Settings frame_settings{};
     std::uint32_t frame_visible_lines = 224, frame_width = 0, frame_height = 0, line_start = 0, line_count = 0;
-    bool frame_prepared = false;
+    std::uint32_t frame_ws_ext = 0;
+    bool frame_prepared = false, frame_use_ws_hd = false;
     std::vector<std::uint32_t> luma, hd_pixels;
     std::vector<HdPixel> hd_above, hd_below;
     std::vector<HdMode7LineState> lines;
@@ -169,15 +178,57 @@ auto capture_window(AresPPU& ppu, Win& win, Arg arg, std::array<bool, kMode7Scre
   std::copy(tmp, tmp + kMode7ScreenWidth, out.begin());
 }
 
+auto capture_hd_layers(const AresPPU& ppu, std::uint32_t y, const HdWindowLineState& win,
+                       HeadlessPlatform::HdAuxLine& aux) -> void {
+  auto window = [](const AresPPU::Window::Layer& w) -> HdLayerWindow {
+    return {static_cast<bool>(w.oneEnable), static_cast<bool>(w.oneInvert),
+            static_cast<bool>(w.twoEnable), static_cast<bool>(w.twoInvert), static_cast<std::uint8_t>(w.mask)};
+  };
+  auto background = [&](const AresPPU::Background& bg) -> HdBgLayerState {
+    const auto& b = bg.io;
+    return {static_cast<std::uint8_t>(b.screenSize), static_cast<std::uint16_t>(b.screenAddress),
+            static_cast<std::uint16_t>(b.tiledataAddress), static_cast<bool>(b.tileSize),
+            static_cast<std::uint16_t>(b.hoffset), static_cast<std::uint16_t>(b.voffset),
+            static_cast<bool>(b.aboveEnable), static_cast<bool>(b.belowEnable), static_cast<std::uint8_t>(b.mode),
+            {static_cast<std::uint8_t>(b.priority[0]), static_cast<std::uint8_t>(b.priority[1])},
+            window(bg.window), static_cast<bool>(bg.window.aboveEnable), static_cast<bool>(bg.window.belowEnable),
+            static_cast<bool>(b.mosaicEnable)};
+  };
+  aux.bg_layers = {background(ppu.bg1), background(ppu.bg2), background(ppu.bg3), background(ppu.bg4)};
+  aux.bg_line = {y, static_cast<std::uint8_t>(ppu.io.bgMode), static_cast<bool>(ppu.dac.io.directColor),
+                 win.one_left, win.one_right, win.two_left, win.two_right, ppu.interlace(), ppu.field(), aux.hires,
+                 static_cast<std::uint8_t>(ppu.mosaic.size), static_cast<std::uint8_t>(ppu.mosaic.vcounter), aux.bg_layers[2]};
+  const auto& obj = ppu.obj.io;
+  const auto& obj_win = ppu.obj.window;
+  aux.obj_line = {y, static_cast<bool>(obj.interlace), ppu.interlace(), ppu.field(), aux.hires,
+                  static_cast<bool>(obj.aboveEnable), static_cast<bool>(obj.belowEnable),
+                  static_cast<std::uint8_t>(obj.baseSize), static_cast<std::uint8_t>(obj.nameselect),
+                  static_cast<std::uint8_t>(obj.firstSprite), static_cast<std::uint16_t>(obj.tiledataAddress), {},
+                  window(obj_win), static_cast<bool>(obj_win.aboveEnable), static_cast<bool>(obj_win.belowEnable),
+                  win.one_left, win.one_right, win.two_left, win.two_right};
+  std::copy_n(obj.priority, aux.obj_line.priority.size(), aux.obj_line.priority.begin());
+  for(std::size_t i = 0; i < aux.oam.size(); ++i) {
+    const auto& o = ppu.obj.oam.objects[i];
+    aux.oam[i] = {static_cast<std::uint16_t>(o.x), static_cast<std::uint8_t>(o.y), static_cast<std::uint8_t>(o.character),
+                  static_cast<bool>(o.nameselect), static_cast<bool>(o.hflip), static_cast<bool>(o.vflip),
+                  static_cast<bool>(o.size), static_cast<std::uint8_t>(o.priority), static_cast<std::uint8_t>(o.palette)};
+  }
+}
+
 auto hd_active(void*) -> bool { return hd_mode7_settings.scale >= 1u; }
 
 auto hd_begin_frame(void* ctx, const AresPPU& ppu) -> void {
   auto& hd = static_cast<HeadlessPlatform*>(ctx)->hd;
   hd.frame_settings = hd_mode7_settings;
   if(hd.frame_settings.scale == 0u) hd.frame_settings.scale = 1u;
+  const auto& s = hd.frame_settings;
+  hd.groups.count = 0;
+  hd.frame_ws_ext = s.ws_mode == 0u ? 0u : determine_hd_ws_ext(s.widescreen, ppu.state.overscan, s.ws_aspect);
+  const bool bg_disabled = std::any_of(s.ws_bg.begin(), s.ws_bg.end(), [](auto mode) { return mode == 14u; });
+  hd.frame_use_ws_hd = hd.frame_ws_ext > 0u || s.igwin > 0u || s.strwin || bg_disabled || s.ws_obj == 2u;
   hd.frame_visible_lines = ppu.state.overscan ? 240u : 224u;
-  hd.frame_width = static_cast<std::uint32_t>(kMode7ScreenWidth) * hd.frame_settings.scale;
-  hd.frame_height = hd.frame_visible_lines * hd.frame_settings.scale;
+  hd.frame_width = (kMode7ScreenWidth + 2u * hd.frame_ws_ext) * s.scale;
+  hd.frame_height = hd.frame_visible_lines * s.scale;
   hd.hd_pixels.assign(static_cast<std::size_t>(hd.frame_width) * hd.frame_height, 0xFF000000u);
   hd.lines.assign(static_cast<std::size_t>(kMode7ScanlineCount), HdMode7LineState{});
   // Uncaptured/blanked scanlines (including y == 0) act as hard boundaries for gradient and window smoothing.
@@ -197,10 +248,11 @@ auto hd_flush(void* ctx, const AresPPU& ppu) -> void {
   auto& hd = static_cast<HeadlessPlatform*>(ctx)->hd;
   if(hd.line_count == 0u) return;
   const std::uint32_t line_end = hd.line_start + hd.line_count;
-  bool has_deferred = false, has_mode7 = false;
+  bool has_deferred = false, has_mode7 = false, has_ws_hd = false;
   for(std::uint32_t y = hd.line_start; y < line_end; ++y) {
     has_deferred = has_deferred || hd.aux[y].defer_hd;
     has_mode7 = has_mode7 || hd.aux[y].is_mode7_hd;
+    has_ws_hd = has_ws_hd || hd.aux[y].use_ws_hd;
   }
   if(!has_deferred) { hd.line_start = hd.line_count = 0; return; }
 
@@ -208,20 +260,25 @@ auto hd_flush(void* ctx, const AresPPU& ppu) -> void {
   const std::span<const HdMode7LineState> line_span(hd.lines.data(), line_end);
   const std::span<const HdLineGradientState> grad_span(hd.grad.data(), line_end);
   const std::span<const HdWindowLineState> win_span(hd.win.data(), line_end);
-  const std::uint32_t scale = hd.frame_settings.scale;
-  const std::size_t hd_line_pixels = static_cast<std::size_t>(kMode7ScreenWidth) * scale * scale;
-  if(has_mode7) {
-    cache_mode7_hd(line_span, hd.line_start, hd.line_count, hd.frame_settings, hd.groups);
-    if(hd.vram_buf.size() != kMode7VramWords) hd.vram_buf.resize(kMode7VramWords);
-    for(std::size_t i = 0; i < kMode7VramWords; ++i) hd.vram_buf[i] = static_cast<std::uint16_t>(ppu.vram.data[i]);
+  const auto& s = hd.frame_settings;
+  const std::uint32_t scale = s.scale, ws_ext = hd.frame_ws_ext;
+  const std::size_t hd_line_pixels = static_cast<std::size_t>(hd.frame_width) * scale;
+  if(has_mode7 || s.ws_mode == 1u) cache_mode7_hd(line_span, hd.line_start, hd.line_count, s, hd.groups);
+  if(has_mode7 || has_ws_hd) {
+    hd.vram_buf.resize(kHdVramWords);
+    std::copy_n(ppu.vram.data, kHdVramWords, hd.vram_buf.begin());
     hd.hd_above.resize(hd_line_pixels);
     hd.hd_below.resize(hd_line_pixels);
   }
-  if(hd.frame_settings.wind_rad > 0u && hd.hd_win_cap < hd_line_pixels) {
+  if((s.wind_rad > 0u || has_ws_hd) && hd.hd_win_cap < hd_line_pixels) {
     hd.hd_win_above = std::make_unique<bool[]>(hd_line_pixels);
     hd.hd_win_below = std::make_unique<bool[]>(hd_line_pixels);
     hd.hd_win_cap = hd_line_pixels;
   }
+  const bool ws_ovr = hd_ws_override(s.ws_mode, hd.groups.count);
+  const bool ws_bg_black = hd_ws_bg_col(s.ws_bg_col, ws_ovr);
+  const std::uint32_t wsm = ws_ext == 0u || ws_ovr ? 0u : s.ws_marker;
+  std::array<bool, kMode7ScreenWidth + 2u * kHdMaxWidescreenExt> layer_above{}, layer_below{};
 
   for(std::uint32_t y = hd.line_start; y < line_end; ++y) {
     const auto& aux = hd.aux[y];
@@ -232,39 +289,87 @@ auto hd_flush(void* ctx, const AresPPU& ppu) -> void {
     std::array<std::uint32_t, kMode7MaxScale> bg_fixed{};
     for(std::uint32_t y_sub = 0; y_sub < scale; ++y_sub)
       bg_fixed[y_sub] = avg_hd_bg_color(grad_span, y, scale, hd.frame_settings.bg_grad, y_sub, luma_row);
-    const bool use_hd_win = hd.frame_settings.wind_rad > 0u &&
-        render_hd_color_windows(win_span, y, scale, hd.frame_settings.wind_rad,
-                                {hd.hd_win_above.get(), hd_line_pixels}, {hd.hd_win_below.get(), hd_line_pixels});
+    const bool use_hd_win = (s.wind_rad > 0u || aux.use_ws_hd) &&
+        render_hd_color_windows(win_span, y, scale, s.wind_rad,
+                                {hd.hd_win_above.get(), hd_line_pixels}, {hd.hd_win_below.get(), hd_line_pixels}, ws_ext, s.strwin);
 
-    if(aux.is_mode7_hd) {
-      std::fill(hd.hd_above.begin(), hd.hd_above.end(), HdPixel{HdSource::COL, 0, above_bg});
+    if(aux.is_mode7_hd || aux.use_ws_hd) {
+      const auto wing_width = static_cast<std::size_t>(ws_ext) * scale;
+      const auto center_width = static_cast<std::size_t>(kMode7ScreenWidth) * scale;
+      auto fill_backdrop = [&](auto row, std::uint32_t color) {
+        std::fill_n(row, hd.frame_width, HdPixel{HdSource::COL, 0, ws_bg_black ? 0u : color});
+        if(ws_bg_black) std::fill_n(row + wing_width, center_width, HdPixel{HdSource::COL, 0, color});
+      };
       for(std::uint32_t y_sub = 0; y_sub < scale; ++y_sub) {
-        const auto row_begin = hd.hd_below.begin() + static_cast<std::ptrdiff_t>(static_cast<std::size_t>(y_sub) * hd.frame_width);
-        std::fill(row_begin, row_begin + static_cast<std::ptrdiff_t>(hd.frame_width),
-                  HdPixel{HdSource::COL, 0, aux.hires ? above_bg : bg_fixed[y_sub]});
+        const auto row = static_cast<std::size_t>(y_sub) * hd.frame_width;
+        fill_backdrop(hd.hd_above.data() + row, above_bg);
+        fill_backdrop(hd.hd_below.data() + row, aux.hires ? above_bg : bg_fixed[y_sub]);
       }
-      if(should_render_mode7_hd(hd.lines[y], false, hd.frame_settings))
-        render_mode7_hd_line(line_span, y, false, hd.frame_settings, hd.groups,
-                             {hd.vram_buf, aux.cgram, luma_row, aux.bg1_win_above, aux.bg1_win_below, hd.hd_above, hd.hd_below});
-      for(int x = 0; x < kMode7ScreenWidth; ++x) {
+      const auto& win = hd.win[y];
+      const auto col_a = win.window.above_mask, col_b = win.window.below_mask;
+      auto render_mode7 = [&](bool extbg) {
+        if(!should_render_mode7_hd(hd.lines[y], extbg, s)) return;
+        std::span<const bool> above = extbg ? aux.bg2_win_above : aux.bg1_win_above;
+        std::span<const bool> below = extbg ? aux.bg2_win_below : aux.bg1_win_below;
+        if(aux.use_ws_hd) {
+          const auto& layer = aux.bg_layers[extbg ? 1 : 0];
+          auto render_window = [&](bool enabled, std::span<bool> mask) {
+            render_hd_layer_window(layer.window, enabled, win.one_left, win.one_right, win.two_left, win.two_right,
+                                   ws_ext, s.strwin, mask);
+          };
+          render_window(layer.window_above_enable, layer_above);
+          render_window(layer.window_below_enable, layer_below);
+          above = layer_above;
+          below = layer_below;
+        }
+        render_mode7_hd_line(line_span, y, extbg, s, hd.groups,
+                             {hd.vram_buf, aux.cgram, luma_row, above, below, hd.hd_above, hd.hd_below},
+                             {ws_ext, s.igwin, s.igwinx, col_a, col_b});
+      };
+      if(aux.is_mode7_hd) render_mode7(false);
+      const bool fallback = aux.is_mode7_hd && (!aux.use_ws_hd || aux.m7_fallback);
+      for(int x = 0; fallback && x < kMode7ScreenWidth; ++x) {
         const auto ux = static_cast<std::size_t>(x);
         if(aux.above[ux].priority)
-          plot_mode7_hd(hd.hd_above, scale, x, {aux.above[ux].source, aux.above[ux].priority, luma_row[aux.above[ux].color]});
+          plot_mode7_hd(hd.hd_above, scale, x, {aux.above[ux].source, aux.above[ux].priority, luma_row[aux.above[ux].color]},
+                        false, false, false, false, ws_ext);
         if(aux.below[ux].priority)
-          plot_mode7_hd(hd.hd_below, scale, x, {aux.below[ux].source, aux.below[ux].priority, luma_row[aux.below[ux].color]});
+          plot_mode7_hd(hd.hd_below, scale, x, {aux.below[ux].source, aux.below[ux].priority, luma_row[aux.below[ux].color]},
+                        false, false, false, false, ws_ext);
       }
-      if(aux.extbg && should_render_mode7_hd(hd.lines[y], true, hd.frame_settings))
-        render_mode7_hd_line(line_span, y, true, hd.frame_settings, hd.groups,
-                             {hd.vram_buf, aux.cgram, luma_row, aux.bg2_win_above, aux.bg2_win_below, hd.hd_above, hd.hd_below});
+      if(aux.use_ws_hd) {
+        // Both field slices share one HD frame, so populate both before composing the line.
+        auto bg = aux.bg_line;
+        auto obj = aux.obj_line;
+        for(int field = 0; field < (obj.display_interlace ? 2 : 1); ++field) {
+          for(std::size_t i = 0; !aux.is_mode7_hd && i < aux.bg_layers.size(); ++i)
+            render_hd_bg_line(bg, aux.bg_layers[i], static_cast<std::uint8_t>(HdSource::BG1 + i), scale,
+                              {ws_ext, s.ws_bg[i], ws_ovr, s.strwin, s.igwin, s.igwinx, col_a, col_b},
+                              {hd.vram_buf, aux.cgram, luma_row, hd.hd_above, hd.hd_below});
+          // shortcut: STAT77 flags need an update at scanline time if games poll them in widescreen.
+          render_hd_obj_line(obj, scale, {ws_ext, s.ws_obj, ws_ovr, s.strwin, s.igwin, s.igwinx, col_a, col_b},
+                             {aux.oam, hd.vram_buf, aux.cgram, luma_row, hd.hd_above, hd.hd_below});
+          bg.field = obj.field = !obj.field;
+        }
+      }
+      if(aux.extbg) render_mode7(true);
       for(std::uint32_t y_sub = 0; y_sub < scale; ++y_sub) {
         const std::size_t src_row = static_cast<std::size_t>(y_sub) * hd.frame_width;
         const std::size_t dst_row = (static_cast<std::size_t>(y - 1u) * scale + y_sub) * hd.frame_width;
         for(std::uint32_t x_sub = 0; x_sub < hd.frame_width; ++x_sub) {
           const std::size_t idx = src_row + x_sub;
-          const bool win_a = use_hd_win ? hd.hd_win_above[idx] : aux.col_win_above[x_sub / scale];
-          const bool win_b = use_hd_win ? hd.hd_win_below[idx] : aux.col_win_below[x_sub / scale];
-          hd.hd_pixels[dst_row + x_sub] =
-              0xFF000000u | compose_hd_line_pixel(hd.grad[y].col, hd.hd_above[idx], hd.hd_below[idx], win_a, win_b, bg_fixed[y_sub]);
+          const auto fallback_x = std::clamp(x_sub / scale, ws_ext, ws_ext + kMode7ScreenWidth - 1u) - ws_ext;
+          const auto sub = static_cast<std::uint32_t>(idx);
+          const bool raw_win_a = use_hd_win ? hd.hd_win_above[idx] : aux.col_win_above[fallback_x];
+          const bool win_a = use_hd_win ? hd.hd_win_above[hd_win_x_ad_hd(sub, scale, s.igwin, s.igwinx, col_a)] : raw_win_a;
+          const bool win_b = use_hd_win ? hd.hd_win_below[hd_win_x_ad_hd(sub, scale, s.igwin, s.igwinx, col_b)] : aux.col_win_below[fallback_x];
+          auto above = hd.hd_above[idx];
+          if(!win_a) above.color = 0u;
+          auto math = hd.grad[y].col;
+          math.halve = math.halve && raw_win_a;
+          auto rgb = compose_hd_line_pixel(math, above, hd.hd_below[idx], true, win_b, bg_fixed[y_sub]);
+          if(wsm > 0u) rgb = apply_hd_ws_marker(rgb, sub, y, scale, ws_ext, wsm, s.ws_marker_alpha);
+          hd.hd_pixels[dst_row + x_sub] = 0xFF000000u | rgb;
         }
       }
     } else {
@@ -327,6 +432,8 @@ auto hd_scanline(void* ctx, AresPPU& ppu) -> void {
     hd.win[y].display_disable = true;
     hd.aux[y].is_mode7_hd = false;
     hd.aux[y].defer_hd = false;
+    hd.aux[y].use_ws_hd = false;
+    hd.aux[y].m7_fallback = false;
     return;
   }
   ensure_luma_table(hd, ppu);
@@ -364,7 +471,8 @@ auto hd_scanline(void* ctx, AresPPU& ppu) -> void {
     },
   };
 
-  if(ppu.io.bgMode != 7 && hd.frame_settings.bg_grad == 0u && hd.frame_settings.wind_rad == 0u) {
+  const auto& s = hd.frame_settings;
+  if(ppu.io.bgMode != 7 && !hd.frame_use_ws_hd && s.bg_grad == 0u && s.wind_rad == 0u) {
     hd.aux[y].is_mode7_hd = false;
     hd.aux[y].defer_hd = false;
     ppu.dac.prepare();
@@ -398,15 +506,29 @@ auto hd_scanline(void* ctx, AresPPU& ppu) -> void {
   auto& aux = hd.aux[y];
   aux.defer_hd = true;
   aux.is_mode7_hd = (ppu.io.bgMode == 7);
+  aux.extbg = aux.is_mode7_hd && ppu.io.extbg;
+  aux.use_ws_hd = hd.frame_use_ws_hd;
+  aux.m7_fallback = false;
   aux.hires = ppu.hires();
   aux.brightness = static_cast<std::uint8_t>(ppu.io.displayBrightness);
   aux.cgram[0] = static_cast<std::uint16_t>(ppu.dac.cgram[0] & 0x7fffu);
-  capture_window(ppu, ppu.dac.window, static_cast<std::uint32_t>(ppu.dac.window.aboveMask), aux.col_win_above);
-  capture_window(ppu, ppu.dac.window, static_cast<std::uint32_t>(ppu.dac.window.belowMask), aux.col_win_below);
+  if(aux.is_mode7_hd || aux.use_ws_hd)
+    for(std::size_t i = 1; i < aux.cgram.size(); ++i) aux.cgram[i] = static_cast<std::uint16_t>(ppu.dac.cgram[i] & 0x7fffu);
+  if(!aux.use_ws_hd) {
+    capture_window(ppu, ppu.dac.window, static_cast<std::uint32_t>(ppu.dac.window.aboveMask), aux.col_win_above);
+    capture_window(ppu, ppu.dac.window, static_cast<std::uint32_t>(ppu.dac.window.belowMask), aux.col_win_below);
+  }
 
-  if(aux.is_mode7_hd) {
-    aux.extbg = static_cast<bool>(ppu.io.extbg);
-    for(std::size_t i = 1; i < kMode7CgramWords; ++i) aux.cgram[i] = static_cast<std::uint16_t>(ppu.dac.cgram[i] & 0x7fffu);
+  if(aux.use_ws_hd) {
+    capture_hd_layers(ppu, y, hd.win[y], aux);
+    const bool fallback_bg1 = aux.is_mode7_hd && !should_render_mode7_hd(line, false, s);
+    const bool fallback_bg2 = aux.extbg && !should_render_mode7_hd(line, true, s);
+    aux.m7_fallback = fallback_bg1 || fallback_bg2;
+    if(!aux.m7_fallback) return;
+    ppu.dac.prepare();
+    if(fallback_bg1) ppu.bg1.render();
+    if(fallback_bg2) ppu.bg2.render();
+  } else if(aux.is_mode7_hd) {
     capture_window(ppu, ppu.bg1.window, static_cast<bool>(ppu.bg1.window.aboveEnable), aux.bg1_win_above);
     capture_window(ppu, ppu.bg1.window, static_cast<bool>(ppu.bg1.window.belowEnable), aux.bg1_win_below);
     if(aux.extbg) {
@@ -858,7 +980,13 @@ void set_hd_mode7(const HdMode7Settings& settings) {
     std::min<std::uint32_t>(settings.mosaic, 2),
     std::min<std::uint32_t>(settings.bg_grad, 8),
     std::min<std::uint32_t>(settings.wind_rad, 8),
+    std::min(settings.ws_mode, 2u), std::min(settings.widescreen, 9999u), settings.ws_aspect, settings.ws_bg,
+    std::min(settings.ws_obj, 3u), std::min(settings.ws_bg_col, 2u), std::min(settings.ws_marker, 2u),
+    std::clamp(settings.ws_marker_alpha, 1u, 10u), std::min(settings.igwin, 3u),
+    std::min(settings.igwinx, 255u), settings.strwin,
   };
+  for(auto& mode : hd_mode7_settings.ws_bg)
+    if(mode > 16u && (mode < 1000u || mode > 2999u)) mode = 0u;
 }
 
 HdMode7Settings get_hd_mode7() {

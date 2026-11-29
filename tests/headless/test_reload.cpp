@@ -152,6 +152,10 @@ auto exercise_hd_settings(const char* argv0, const std::string& rom) -> int {
     {{99, 99, 99, 99}, {10, 1, 6, 2}},
     {{0, 1, 1, 1, 99, 99}, {0, 1, 1, 1, 8, 8}},
     {{2, 1, 1, 1, 4, 3}, {2, 1, 1, 1, 4, 3}},
+    {{0, 1, 1, 1, 0, 0, 99, 10000, true, {17, 999, 3000, 16}, 99, 99, 99, 0, 99, 999, true},
+     {0, 1, 1, 1, 0, 0, 2, 9999, true, {0, 0, 0, 16}, 3, 2, 2, 1, 3, 255, true}},
+    {{0, 1, 1, 1, 0, 0, 1, 1609, false, {0, 16, 1000, 2999}, 1, 0, 1, 99, 1, 64},
+     {0, 1, 1, 1, 0, 0, 1, 1609, false, {0, 16, 1000, 2999}, 1, 0, 1, 10, 1, 64}},
   };
   for(const auto& c : cases) {
     snes2dhd::set_hd_mode7(c.in);
@@ -200,8 +204,22 @@ auto exercise_hd_settings(const char* argv0, const std::string& rom) -> int {
     return 1;
   }
 
-  snes2dhd::set_hd_mode7({4, 4, 1, 0});
-  if(snes2dhd::get_hd_mode7() != HdMode7Settings{4, 4, 1, 0}) {
+  HdMode7Settings ws_settings{2, 1, 1, 1, 0, 0, 2, 64};
+  for(const auto mode : {2u, 1u}) {
+    ws_settings.ws_mode = mode;
+    snes2dhd::set_hd_mode7(ws_settings);
+    const auto& frame = snes2dhd::run_frame();
+    const std::uint32_t wing = mode == 2u ? 0xFFFF0000u : 0xFF000000u;
+    const auto row = frame.pixels.size() / 2;
+    if(frame.width != 768u || frame.height != 448u || frame.pixels.size() != 768u * 448u ||
+       frame.pixels[row] != wing || frame.pixels[row + 127] != wing ||
+       frame.pixels[row + 128] != 0xFFFF0000u || frame.pixels[row + 639] != 0xFFFF0000u ||
+       frame.pixels[row + 640] != wing || frame.pixels[row + 767] != wing) {
+      std::fprintf(stderr, "hd_mode7: ws_mode %u frame mismatch\n", mode);
+      return 1;
+    }
+  }
+  if(snes2dhd::get_hd_mode7() != ws_settings) {
     std::fputs("hd_mode7: in-session update failed\n", stderr);
     return 1;
   }
@@ -256,6 +274,19 @@ auto exercise_hd_settings(const char* argv0, const std::string& rom) -> int {
     return 1;
   }
 
+  const std::vector<std::string> ws_args = {"--frames", "1", "--hd-scale", "2", "--hd-ws-mode", "2", "--hd-ws", "64", rom};
+  const auto ws_cli = run_cli(bin, ws_args);
+  const auto ws_repeat = run_cli(bin, ws_args);
+  const auto varied_ws = run_cli(bin, {"--frames", "1", "--hd-scale", "2", "--hd-ws-mode", "2", "--hd-ws", "64",
+      "--hd-ws-aspect", "1", "--hd-ws-bg1", "15", "--hd-ws-bg2", "13", "--hd-ws-bg3", "16", "--hd-ws-bg4", "1000",
+      "--hd-ws-obj", "3", "--hd-ws-bg-col", "2", "--hd-ws-marker", "1", "--hd-ws-marker-alpha", "5",
+      "--hd-igwin", "1", "--hd-igwinx", "64", "--hd-strwin", "1", rom});
+  if(ws_cli.code != 0 || !ws_cli.out.starts_with("frame 1 768x448 sha256=") ||
+     ws_repeat.code != 0 || ws_cli.out != ws_repeat.out || varied_ws.code != 0) {
+    std::fputs("hd_mode7: widescreen CLI run mismatch\n", stderr);
+    return 1;
+  }
+
   const std::vector<std::string> bad_cases[] = {
     {"--frames", "1", "--hd-scale", "abc", rom},
     {"--frames", "1", "--hd-ss", "2x", rom},
@@ -267,6 +298,12 @@ auto exercise_hd_settings(const char* argv0, const std::string& rom) -> int {
     {"--frames", "1", "--hd-wind-rad", "-1", rom},
     {"--frames", "1", "--hd-bg-grad"},
     {"--frames", "1", "--hd-wind-rad"},
+    {"--frames", "1", "--hd-ws-mode", "-1", rom},
+    {"--frames", "1", "--hd-ws", "abc", rom},
+    {"--frames", "1", "--hd-ws-aspect", "2", rom},
+    {"--frames", "1", "--hd-ws-bg1", "-1", rom},
+    {"--frames", "1", "--hd-strwin", "true", rom},
+    {"--frames", "1", "--hd-ws"},
     {"--frames", "1", "--hd-bad", "1", rom},
   };
   for(const auto& args : bad_cases) {
