@@ -7,6 +7,7 @@
 #include <array>
 #include <cstdint>
 #include <cstdio>
+#include <optional>
 #include <span>
 #include <string>
 #include <utility>
@@ -51,8 +52,9 @@ float recip_lerp(int y_a, float v_a, int y_b, float v_b, float yf) {
 }
 
 template <typename Fn>
-bool check_analytic(const Frame& f, std::uint32_t scale, Fn&& eval_mat, const char* label) {
-  const std::uint32_t w = 256u * scale, h = 224u * scale;
+bool check_analytic(const Frame& f, std::uint32_t scale, Fn&& eval_mat, const char* label,
+                    std::uint32_t widescreen = 0) {
+  const std::uint32_t w = (256u + 2u * widescreen) * scale, h = 224u * scale;
   if (f.width != w || f.height != h) return fail(label), false;
   const float sf = static_cast<float>(scale);
   for (std::uint32_t y_hd = 0; y_hd < h; ++y_hd) {
@@ -61,7 +63,8 @@ bool check_analytic(const Frame& f, std::uint32_t scale, Fn&& eval_mat, const ch
     const Mat m = eval_mat(y, yf);
     const std::size_t row = static_cast<std::size_t>(y_hd) * w;
     for (std::uint32_t x_hd = 0; x_hd < w; ++x_hd) {
-      const float xf = static_cast<float>(x_hd / scale) + static_cast<float>(x_hd % scale) / sf - 0.5f;
+      const float xf = static_cast<float>(x_hd / scale) - static_cast<float>(widescreen) +
+                       static_cast<float>(x_hd % scale) / sf - 0.5f;
       const int px = static_cast<int>((m.b * yf + m.a * xf) / 256.0f);
       const int py = static_cast<int>((m.d * yf + m.c * xf) / 256.0f);
       const std::uint32_t tile = static_cast<std::uint32_t>((((py >> 3) & 1) << 1) | ((px >> 3) & 1));
@@ -87,8 +90,9 @@ bool block_uniform(const Frame& f, std::uint32_t blk) {
   return true;
 }
 
-bool check_grad_win(const Frame& f, std::uint32_t bg_grad, std::uint32_t wind_rad, const char* label) {
-  if (f.width != 512u || f.height != 448u) return fail(label), false;
+bool check_grad_win(const Frame& f, std::uint32_t bg_grad, std::uint32_t wind_rad, const char* label,
+                    std::uint32_t widescreen = 0, std::optional<bool> force_color_math = std::nullopt) {
+  if (f.width != (256u + 2u * widescreen) * 2u || f.height != 448u) return fail(label), false;
   auto blue = [](std::uint32_t y) {
     const std::uint32_t tg = (y - 1u) % 28u;
     return 0x88u + 8u * (tg <= 14u ? tg : 28u - tg);
@@ -123,12 +127,37 @@ bool check_grad_win(const Frame& f, std::uint32_t bg_grad, std::uint32_t wind_ra
       left = (sl * 2u) / cnt;
       right = (sr * 2u) / cnt + 1u;
     }
-    const std::size_t row = static_cast<std::size_t>(y_hd) * 512u;
-    for (std::uint32_t x = 0; x < 512u; ++x) {
-      const std::uint32_t want = (x >= left && x <= right) ? (0xFF880000u | b) : 0xFF880000u;
+    left += widescreen * 2u;
+    right += widescreen * 2u;
+    const std::size_t row = static_cast<std::size_t>(y_hd) * f.width;
+    for (std::uint32_t x = 0; x < f.width; ++x) {
+      const std::uint32_t want = force_color_math.value_or(x >= left && x <= right) ? (0xFF880000u | b) : 0xFF880000u;
       if (f.pixels[row + x] != want) {
         std::fprintf(stderr, "mode7_hd FAIL (%s) at (%u,%u): got 0x%08x want 0x%08x\n",
                      label, x, y_hd, f.pixels[row + x], want);
+        return false;
+      }
+    }
+  }
+  return true;
+}
+
+bool check_widescreen_markers(const Frame& plain, const Frame& marked, std::uint32_t scale,
+                              std::uint32_t widescreen) {
+  if (marked.width != plain.width || marked.height != plain.height) return false;
+  for (std::uint32_t y = 0; y < plain.height; ++y) {
+    const std::size_t row = static_cast<std::size_t>(y) * plain.width;
+    const std::uint32_t marker = ((y / scale + 1u) / 4u) % 2u == 0u ? 0u : 255u;
+    for (std::uint32_t x = 0; x < plain.width; ++x) {
+      const auto pixel = plain.pixels[row + x];
+      std::uint32_t expected = pixel;
+      if (x / scale == widescreen - 1u || x / scale == widescreen + 256u) {
+        auto tint = [&](unsigned shift) { return ((((pixel >> shift) & 255u) + marker) / 2u) << shift; };
+        expected = 0xFF000000u | tint(16) | tint(8) | tint(0);
+      }
+      if (marked.pixels[row + x] != expected) {
+        std::fprintf(stderr, "mode7_hd FAIL (widescreen markers) at (%u,%u): got 0x%08x want 0x%08x\n",
+                     x, y, marked.pixels[row + x], expected);
         return false;
       }
     }
@@ -146,12 +175,13 @@ int main(int argc, char** argv) {
 
   // 1. Stock scale==0 invariant + scale=1,2,4 exact analytic rotated projection.
   Frame stock, flat_2x, flat_4x;
+  auto flat_mat = [](int, float) { return Mat{384.0f, 128.0f, -128.0f, 384.0f}; };
   if (!run_steady(flat, {0, 1, 1, 1}, stock, "stock") || stock.width != 564u || stock.height != 242u)
     return fail("stock scale==0 invariant");
   for (std::uint32_t s : {1u, 2u, 4u}) {
     Frame f;
     if (!run_steady(flat, {s, 1, 1, 1}, f, "flat") ||
-        !check_analytic(f, s, [](int, float) { return Mat{384.0f, 128.0f, -128.0f, 384.0f}; }, "flat")) return 1;
+        !check_analytic(f, s, flat_mat, "flat")) return 1;
     if (s == 2u) flat_2x = std::move(f);
     if (s == 4u) flat_4x = std::move(f);
   }
@@ -251,6 +281,32 @@ int main(int argc, char** argv) {
       at(gw02, 259, 19) == 0xFF880000u || at(gw02, 260, 19) != 0xFF880000u)
     return fail("hdma_grad_win spot check");
 
-  std::puts("mode7_hd: stock_invariant=ok scale_1_2_4=ok analytic_match=ok hdma_perspective=ok supersample_2x=ok mosaic_modes=ok save_state_reload=ok hdma_grad_win=ok");
+  // 7. Mode 7-only widescreen keeps the projected tiles in both wings and draws markers at the original edges.
+  constexpr std::uint32_t extension = 64u;
+  HdMode7Settings wide{2, 1, 1, 1};
+  wide.ws_mode = 1;
+  wide.widescreen = extension;
+  Frame wide_flat, marked;
+  if (!run_steady(flat, wide, wide_flat, "wide_flat") || !check_analytic(wide_flat, 2u, flat_mat, "wide_flat", extension)) return 1;
+  wide.ws_marker = 1;
+  if (!run_steady(flat, wide, marked, "wide_marked") || !check_widescreen_markers(wide_flat, marked, 2u, extension))
+    return fail("widescreen markers");
+
+  // HDMA's window moves between [40,120] and [104,184]. Select stable inside and outside positions.
+  wide.ws_marker = 0;
+  Frame wide_window;
+  if (!run_steady(grad_win, wide, wide_window, "wide_window") ||
+      !check_grad_win(wide_window, 0u, 0u, "wide_window", extension)) return 1;
+  wide.igwin = 3;
+  for (bool inside : {true, false}) {
+    wide.igwinx = inside ? extension + 112u : extension + 16u;
+    Frame ignored;
+    if (!run_steady(grad_win, wide, ignored, "wide_ignore_window") ||
+        !check_grad_win(ignored, 0u, 0u, "wide_ignore_window", extension, inside)) return 1;
+  }
+
+  std::puts("mode7_hd: stock_invariant=ok scale_1_2_4=ok analytic_match=ok hdma_perspective=ok "
+            "supersample_2x=ok mosaic_modes=ok save_state_reload=ok hdma_grad_win=ok "
+            "widescreen=ok markers=ok ignore_window=ok");
   return 0;
 }

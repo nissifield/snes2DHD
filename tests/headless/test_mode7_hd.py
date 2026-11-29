@@ -8,7 +8,8 @@ from pathlib import Path
 TIMEOUT = 120
 EXPECTED = (
     "mode7_hd: stock_invariant=ok scale_1_2_4=ok analytic_match=ok "
-    "hdma_perspective=ok supersample_2x=ok mosaic_modes=ok save_state_reload=ok hdma_grad_win=ok"
+    "hdma_perspective=ok supersample_2x=ok mosaic_modes=ok save_state_reload=ok hdma_grad_win=ok "
+    "widescreen=ok markers=ok ignore_window=ok"
 )
 
 
