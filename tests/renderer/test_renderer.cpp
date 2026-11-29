@@ -3,6 +3,7 @@
 #include <renderer/renderer.hpp>
 #include <scene/scene_builder.hpp>
 
+#include <algorithm>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
@@ -127,7 +128,7 @@ auto main() -> int {
     };
     hd.billboards = {
       scene::Billboard{2, 64.0f, 56.0f, -0.5f, 32.0f, 28.0f, false},
-      scene::Billboard{5, 128.0f, 112.0f, 0.25f, 16.0f, 16.0f, true},
+      scene::Billboard{5, 128.0f, 112.0f, 0.25f, 16.0f, 16.0f, false},
     };
 
     const RenderBatch batch = build_render_batch(hd, 16.0f / 9.0f);
@@ -176,6 +177,63 @@ auto main() -> int {
     check("hd2d: lighting uniforms",
         approx(batch.lighting.ambient, 0.45f) && approx(batch.lighting.bloom, 0.35f)
         && approx(batch.lighting.dof, 0.25f) && batch.lighting.tilt_shift > 0.0f);
+  }
+
+  // A partially offscreen voxel keeps its full normalized bounds for viewport clipping.
+  {
+    scene::Scene s;
+    s.is_stock_2d = false;
+    s.billboards = {scene::Billboard{2, 64.0f, 56.0f, -0.5f, 32.0f, 28.0f, false}};
+    const RenderBatch flat = build_render_batch(s);
+    s.billboards.push_back(scene::Billboard{5, -8.0f, 112.0f, 0.25f, 16.0f, 16.0f, true});
+    const RenderBatch mixed = build_render_batch(s);
+    check("mixed: deterministic repeat", mixed == build_render_batch(s));
+    check("mixed: flat counts", flat.vertices.size() == 4u && flat.indices.size() == 6u);
+    check("mixed: voxel adds 24 vertices and 36 indices", mixed.vertices.size() == 28u && mixed.indices.size() == 42u);
+    if(mixed.vertices.size() == 28u && mixed.indices.size() == 42u) {
+      check("mixed: flat quad identical",
+          std::equal(flat.vertices.begin(), flat.vertices.end(), mixed.vertices.begin())
+          && std::equal(flat.indices.begin(), flat.indices.end(), mixed.indices.begin()));
+      constexpr float left = -1.0625f, right = -0.9375f, bottom = -1.0f / 7.0f, top = 0.0f;
+      constexpr float z_center = -0.25f, half_depth = 0.0625f;
+      for(std::size_t i = 4u; i < mixed.vertices.size(); ++i) {
+        const auto& v = mixed.vertices[i];
+        check("mixed: finite voxel position, UV and normal", all_finite(v)
+            && v.u >= 0.0f && v.u <= 1.0f && v.v >= 0.0f && v.v <= 1.0f);
+        check("mixed: voxel bounds", (approx(v.x, left) || approx(v.x, right))
+            && (approx(v.y, bottom) || approx(v.y, top)) && approx(std::fabs(v.z - z_center), half_depth));
+        const float outward = (v.x - (left + right) * 0.5f) * v.nx
+            + (v.y - (bottom + top) * 0.5f) * v.ny + (v.z - z_center) * v.nz;
+        check("mixed: outward unit normal", outward > 0.0f && approx(vec_len(v.nx, v.ny, v.nz), 1.0f));
+      }
+      for(std::size_t i = 6u; i < mixed.indices.size(); i += 3u) {
+        const auto ia = mixed.indices[i], ib = mixed.indices[i + 1u], ic = mixed.indices[i + 2u];
+        const auto voxel_index = [&](auto idx) { return idx >= 4u && idx < mixed.vertices.size(); };
+        const bool in_bounds = voxel_index(ia) && voxel_index(ib) && voxel_index(ic);
+        check("mixed: voxel indices are offset and in bounds", in_bounds);
+        if(!in_bounds) continue;
+        const auto& a = mixed.vertices[ia];
+        const auto& b = mixed.vertices[ib];
+        const auto& c = mixed.vertices[ic];
+        const scene::Vec3 ab{b.x - a.x, b.y - a.y, b.z - a.z}, ac{c.x - a.x, c.y - a.y, c.z - a.z};
+        const float winding = (ab.y * ac.z - ab.z * ac.y) * a.nx
+            + (ab.z * ac.x - ab.x * ac.z) * a.ny + (ab.x * ac.y - ab.y * ac.x) * a.nz;
+        check("mixed: winding follows normal", winding > 0.0f);
+      }
+    }
+
+    s.is_stock_2d = true;
+    const RenderBatch stock = build_render_batch(s);
+    s.billboards.back().voxel = false;
+    check("stock: voxel flag keeps flat geometry", stock == build_render_batch(s) && stock.vertices.size() == 8u);
+
+    const float largest = std::numeric_limits<float>::max();
+    s.is_stock_2d = false;
+    s.width = s.height = 1u;
+    s.billboards = {scene::Billboard{0, largest, -largest, largest, largest, 0.0f, true}};
+    const RenderBatch extreme = build_render_batch(s);
+    check("mixed: extreme or degenerate dimensions preserve finite geometry", extreme.vertices.size() == 24u
+        && std::all_of(extreme.vertices.begin(), extreme.vertices.end(), [](const Vertex& v) { return all_finite(v); }));
   }
 
   // 3. Mode 7 active ground plane adds +4 vertices and +6 indices; inactive adds none.

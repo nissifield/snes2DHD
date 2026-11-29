@@ -1,12 +1,15 @@
 #include <renderer/renderer.hpp>
+#include <renderer/voxel_mesh.hpp>
 
 #include <SDL3/SDL_error.h>
 #include <SDL3/SDL_gpu.h>
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <limits>
 #include <numbers>
 #include <utility>
 
@@ -156,6 +159,26 @@ auto append_quad(RenderBatch& batch, float x0, float y0, float x1, float y1,
   batch.indices.push_back(base + 3u);
 }
 
+auto append_voxel(RenderBatch& batch, double x0, double y0, double x1, double y1, float depth) -> void {
+  // shortcut: use one solid cell until VRAM palette/tile rasterization can supply per-pixel sprite alpha.
+  constexpr std::array<std::uint8_t, 1> mask{1};
+  const float thickness = static_cast<float>(std::clamp(std::min(x1 - x0, y1 - y0), 0.002, 2.0));
+  const VoxelMesh mesh = extrude_voxel_grid(mask, 1u, 1u, thickness);
+  const float z_center = -std::clamp(sanitize_finite(depth, 0.0f), -10000.0f, 10000.0f);
+  const auto base = static_cast<std::uint32_t>(batch.vertices.size());
+  auto position = [](double low, double high, float unit_coord) {
+    constexpr double limit = std::numeric_limits<float>::max();
+    return zero_neg_zero(static_cast<float>(std::clamp(std::lerp(low, high, unit_coord + 0.5), -limit, limit)));
+  };
+  for(auto vertex : mesh.vertices) {
+    vertex.x = position(x0, x1, vertex.x);
+    vertex.y = position(y0, y1, vertex.y);
+    vertex.z = zero_neg_zero(z_center + vertex.z);
+    batch.vertices.push_back(vertex);
+  }
+  for(const auto index : mesh.indices) batch.indices.push_back(base + index);
+}
+
 }  // namespace
 
 RenderBatch build_render_batch(const scene::Scene& scene, float viewport_aspect) {
@@ -182,6 +205,12 @@ RenderBatch build_render_batch(const scene::Scene& scene, float viewport_aspect)
     const float by = sanitize_finite(bb.y, 0.0f);
     const float bw = std::max(sanitize_finite(bb.width, 0.0f), 0.0f);
     const float bh = std::max(sanitize_finite(bb.height, 0.0f), 0.0f);
+    if(bb.voxel && !scene.is_stock_2d) {
+      const double sx = 2.0 / scene_w, sy = 2.0 / scene_h;
+      append_voxel(batch, bx * sx - 1.0, 1.0 - (static_cast<double>(by) + bh) * sy,
+                   (static_cast<double>(bx) + bw) * sx - 1.0, 1.0 - by * sy, bb.depth);
+      continue;
+    }
     const float x0 = (bx / scene_w) * 2.0f - 1.0f;
     const float x1 = ((bx + bw) / scene_w) * 2.0f - 1.0f;
     const float y_top = 1.0f - (by / scene_h) * 2.0f;
