@@ -164,11 +164,34 @@ bool check_widescreen_markers(const Frame& plain, const Frame& marked, std::uint
   }
   return true;
 }
+
+bool check_mode0_layers(const Frame& f, std::uint32_t widescreen, bool extend_bg, bool extend_obj) {
+  constexpr std::uint32_t scale = 2;
+  if (f.width != (256u + 2u * widescreen) * scale || f.height != 224u * scale) return false;
+  // Unwritten OAM entries can appear in the first eight scanlines. Check the isolated sprite and the rest of the frame.
+  for (std::uint32_t y = 8u * scale; y < f.height; ++y) {
+    const std::size_t row = static_cast<std::size_t>(y) * f.width;
+    const bool sprite_row = y / scale >= 16u && y / scale < 24u;
+    for (std::uint32_t x = 0; x < f.width; ++x) {
+      const int ppu_x = static_cast<int>(x / scale) - static_cast<int>(widescreen);
+      const bool center = ppu_x >= 0 && ppu_x < 256;
+      const bool sprite = sprite_row && ppu_x >= 252 && ppu_x < 260 && (center || extend_obj);
+      const std::uint32_t expected = sprite ? 0xFFFF0000u : (center || extend_bg) ? 0xFF00FF00u : 0xFF0000FFu;
+      if (f.pixels[row + x] != expected) {
+        std::fprintf(stderr, "mode7_hd FAIL (Mode 0 layers) at (%u,%u): got 0x%08x want 0x%08x\n",
+                     x, y, f.pixels[row + x], expected);
+        return false;
+      }
+    }
+  }
+  return true;
+}
 }  // namespace
 
 int main(int argc, char** argv) {
-  if (argc != 6) {
-    std::fputs("usage: test_mode7_hd <flat.sfc> <hdma.sfc> <hdma-nonmono.sfc> <mosaic.sfc> <hdma-grad-win.sfc>\n", stderr);
+  if (argc != 8) {
+    std::fputs("usage: test_mode7_hd <flat.sfc> <hdma.sfc> <hdma-nonmono.sfc> <mosaic.sfc> <hdma-grad-win.sfc> "
+               "<mode0-layers.sfc> <mode0-interlace.sfc>\n", stderr);
     return 2;
   }
   const std::string flat = argv[1], hdma = argv[2], nonmono = argv[3], mosaic = argv[4], grad_win = argv[5];
@@ -305,8 +328,28 @@ int main(int argc, char** argv) {
         !check_grad_win(ignored, 0u, 0u, "wide_ignore_window", extension, inside)) return 1;
   }
 
+  // 8. Mode 0 renders both layers into the wings, then clips each independently without shifting the center.
+  const std::string mode0 = argv[6];
+  HdMode7Settings layers{2, 1, 1, 1};
+  Frame narrow, both_wide, clipped_obj, clipped_bg;
+  if (!run_steady(mode0, layers, narrow, "mode0_narrow") || !check_mode0_layers(narrow, 0u, false, false))
+    return fail("Mode 0 narrow layers");
+  layers.ws_mode = 2;
+  layers.widescreen = extension;
+  if (!run_steady(mode0, layers, both_wide, "mode0_wide") || !check_mode0_layers(both_wide, extension, true, true))
+    return fail("Mode 0 wide layers");
+  Frame interlaced;
+  if (!run_steady(argv[7], layers, interlaced, "mode0_interlace") || !check_mode0_layers(interlaced, extension, true, true))
+    return fail("Mode 0 interlaced layers across consecutive fields");
+  layers.ws_obj = 3;
+  if (!run_steady(mode0, layers, clipped_obj, "mode0_clip_obj") || !check_mode0_layers(clipped_obj, extension, true, false))
+    return fail("Mode 0 clipped sprites");
+  layers.ws_bg[0] = 0;
+  if (!run_steady(mode0, layers, clipped_bg, "mode0_clip_bg") || !check_mode0_layers(clipped_bg, extension, false, false))
+    return fail("Mode 0 clipped background");
+
   std::puts("mode7_hd: stock_invariant=ok scale_1_2_4=ok analytic_match=ok hdma_perspective=ok "
             "supersample_2x=ok mosaic_modes=ok save_state_reload=ok hdma_grad_win=ok "
-            "widescreen=ok markers=ok ignore_window=ok");
+            "widescreen=ok markers=ok ignore_window=ok mode0_layers=ok mode0_interlace=ok");
   return 0;
 }

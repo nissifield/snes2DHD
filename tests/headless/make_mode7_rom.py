@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: AGPL-3.0-or-later
-"""Write synthetic 32 KiB Mode 7 LoROM test programs for headless HD tests."""
+"""Write synthetic 32 KiB LoROM programs for headless HD rendering tests."""
 
 import sys
 from pathlib import Path
 
-VARIANTS = ("flat", "hdma", "hdma-nonmono", "mosaic", "hdma-grad-win")
+VARIANTS = ("flat", "hdma", "hdma-nonmono", "mosaic", "hdma-grad-win", "mode0-layers", "mode0-interlace")
 
 
 def st(code: bytearray, addr: int, val: int) -> None:
@@ -83,11 +83,44 @@ def build_code(variant: str) -> bytes:
     return bytes(code)
 
 
+def build_mode0_layers_code(interlace: bool) -> bytes:
+    code = bytearray([0x78, 0x18, 0xFB])  # SEI; CLC; XCE
+    st(code, 0x2100, 0x80)
+    for reg, val in ((0x2105, 0), (0x2107, 4), (0x210B, 0), (0x2101, 0),
+                     (0x2115, 0x80), (0x2116, 0), (0x2117, 0)):
+        st(code, reg, val)
+    # BG1 and OBJ both use tile 0. Only bitplane 0 is set, making each pixel palette index 1.
+    for row in range(16):
+        st(code, 0x2118, 0xFF if row < 8 else 0)
+        st(code, 0x2119, 0)
+    # DMA a 32x32 tile map of tile 0 ($00:9000 -> VRAM word $0400).
+    for reg, val in ((0x2116, 0), (0x2117, 4), (0x4300, 1), (0x4301, 0x18),
+                     (0x4302, 0), (0x4303, 0x90), (0x4304, 0), (0x4305, 0),
+                     (0x4306, 8), (0x420B, 1)):
+        st(code, reg, val)
+    for index, rgb in ((0, 0x7C00), (1, 0x03E0), (129, 0x001F)):
+        st(code, 0x2121, index)
+        st16(code, 0x2122, rgb)
+    # Put an 8x8 sprite at (252, 16) crossing the right edge above the green BG.
+    st(code, 0x2102, 0)
+    st(code, 0x2103, 0)
+    for val in (252, 16, 0, 0x30):
+        st(code, 0x2104, val)
+    st(code, 0x212C, 0x11)
+    st(code, 0x2133, int(interlace))  # Display interlace without OBJ row interlace.
+    st(code, 0x2100, 0x0F)
+    code += bytes([0x80, 0xFE])  # BRA -2
+    assert len(code) <= 0x200
+    return bytes(code)
+
+
 def build(variant: str) -> bytes:
     rom = bytearray(b"\xff" * 32768)
-    code = build_code(variant)
+    is_mode0 = variant in ("mode0-layers", "mode0-interlace")
+    code = build_mode0_layers_code(variant == "mode0-interlace") if is_mode0 else build_code(variant)
     rom[0:len(code)] = code
-    rom[0x0200:0x0300] = bytes([1] * 64 + [2] * 64 + [3] * 64 + [4] * 64)
+    if not is_mode0:
+        rom[0x0200:0x0300] = bytes([1] * 64 + [2] * 64 + [3] * 64 + [4] * 64)
     if variant in ("hdma", "hdma-nonmono"):
         table = build_hdma_table(variant == "hdma-nonmono")
         rom[0x0400:0x0400 + len(table)] = table
@@ -95,8 +128,10 @@ def build(variant: str) -> bytes:
         col_tbl, win_tbl = build_grad_win_tables()
         rom[0x0400:0x0400 + len(col_tbl)] = col_tbl
         rom[0x0600:0x0600 + len(win_tbl)] = win_tbl
-    rom[0x1000:0x5000] = bytes((((ty & 1) << 1) | (tx & 1)) for ty in range(128) for tx in range(128))
-    rom[0x7FC0:0x7FD5] = b"SNES2DHD MODE7 TEST".ljust(21, b" ")
+    tilemap = bytes(0x800) if is_mode0 else bytes((((ty & 1) << 1) | (tx & 1)) for ty in range(128) for tx in range(128))
+    rom[0x1000:0x1000 + len(tilemap)] = tilemap
+    title = b"SNES2DHD LAYER TEST" if is_mode0 else b"SNES2DHD MODE7 TEST"
+    rom[0x7FC0:0x7FD5] = title.ljust(21, b" ")
     rom[0x7FD5:0x7FE0] = bytes([0x20, 0x00, 0x05, 0x00, 0x01, 0x00, 0x00, 0xFF, 0xFF, 0x00, 0x00])
     rom[0x7FE0:0x8000] = b"\x00\x80" * 16
     checksum = sum(rom) & 0xFFFF
@@ -106,7 +141,7 @@ def build(variant: str) -> bytes:
 
 def main() -> int:
     if len(sys.argv) != 3 or sys.argv[2] not in VARIANTS:
-        print("usage: make_mode7_rom.py <out path> <flat|hdma|hdma-nonmono|mosaic|hdma-grad-win>", file=sys.stderr)
+        print(f"usage: make_mode7_rom.py <out path> <{'|'.join(VARIANTS)}>", file=sys.stderr)
         return 2
     Path(sys.argv[1]).write_bytes(build(sys.argv[2]))
     return 0
