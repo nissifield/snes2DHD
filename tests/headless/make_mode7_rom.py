@@ -5,7 +5,10 @@
 import sys
 from pathlib import Path
 
-VARIANTS = ("flat", "hdma", "hdma-nonmono", "mosaic", "hdma-grad-win", "mode0-layers", "mode0-interlace")
+VARIANTS = (
+    "flat", "hdma", "hdma-nonmono", "mosaic", "hdma-grad-win",
+    "mode0-layers", "mode0-interlace", "mosaic-window",
+)
 
 
 def st(code: bytearray, addr: int, val: int) -> None:
@@ -44,6 +47,7 @@ def build_grad_win_tables() -> tuple[bytes, bytes]:
 def build_code(variant: str) -> bytes:
     is_hdma = variant in ("hdma", "hdma-nonmono")
     is_gw = variant == "hdma-grad-win"
+    is_mosaic = variant in ("mosaic", "mosaic-window")
     code = bytearray([0x78, 0x18, 0xFB])  # SEI; CLC; XCE (native 8-bit M=1, X=1)
     st(code, 0x2100, 0x80); st(code, 0x420C, 0x00)
     # DMA 16 KiB tilemap ($00:9000 -> VMDATAL) and 256 B tiles ($00:8200 -> VMDATAH).
@@ -55,7 +59,7 @@ def build_code(variant: str) -> bytes:
     colors = (0x0000, 0x0010, 0x0010, 0x0010, 0x0010) if is_gw else (0x0000, 0x001F, 0x03E0, 0x7C00, 0x03FF)
     for color in colors:
         st16(code, 0x2122, color)
-    for reg, val in ((0x2105, 0x07), (0x2106, 0x31 if variant == "mosaic" else 0), (0x212C, 0x01),
+    for reg, val in ((0x2105, 0x07), (0x2106, 0x31 if is_mosaic else 0), (0x212C, 0x01),
                      (0x212D, 0), (0x2130, 0x10 if is_gw else 0), (0x2131, 0x21 if is_gw else 0),
                      (0x2133, 0), (0x211A, 0)):
         st(code, reg, val)
@@ -67,6 +71,10 @@ def build_code(variant: str) -> bytes:
         st16(code, reg, val)
     if is_gw:
         for reg, val in ((0x2125, 0x20), (0x2126, 40), (0x2127, 120), (0x212B, 0x00), (0x2132, 0xE0)):
+            st(code, reg, val)
+    if variant == "mosaic-window":
+        # Mask BG1 across x=1..255, leaving x=0 available to the ignore-window sample.
+        for reg, val in ((0x2123, 2), (0x2126, 1), (0x2127, 255), (0x212E, 1)):
             st(code, reg, val)
     if is_hdma or is_gw:
         chans = ((0x4300, 0x00, 0x32, 0x84), (0x4310, 0x01, 0x26, 0x86)) if is_gw else (

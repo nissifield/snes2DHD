@@ -189,9 +189,9 @@ bool check_mode0_layers(const Frame& f, std::uint32_t widescreen, bool extend_bg
 }  // namespace
 
 int main(int argc, char** argv) {
-  if (argc != 8) {
+  if (argc != 9) {
     std::fputs("usage: test_mode7_hd <flat.sfc> <hdma.sfc> <hdma-nonmono.sfc> <mosaic.sfc> <hdma-grad-win.sfc> "
-               "<mode0-layers.sfc> <mode0-interlace.sfc>\n", stderr);
+               "<mode0-layers.sfc> <mode0-interlace.sfc> <mosaic-window.sfc>\n", stderr);
     return 2;
   }
   const std::string flat = argv[1], hdma = argv[2], nonmono = argv[3], mosaic = argv[4], grad_win = argv[5];
@@ -348,8 +348,23 @@ int main(int argc, char** argv) {
   if (!run_steady(mode0, layers, clipped_bg, "mode0_clip_bg") || !check_mode0_layers(clipped_bg, extension, false, false))
     return fail("Mode 0 clipped background");
 
+  // 9. The non-HD mosaic fallback still honors ignore-window on the BG1 layer.
+  HdMode7Settings fallback{2, 1, 1, 0};
+  fallback.ws_mode = 2;
+  fallback.widescreen = extension;
+  const std::string mosaic_window = argv[8];
+  Frame unmasked, masked, bypassed;
+  if (!run_steady(mosaic, fallback, unmasked, "mosaic_unmasked") ||
+      !run_steady(mosaic_window, fallback, masked, "mosaic_masked") || unmasked.pixels == masked.pixels)
+    return fail("mosaic fallback window setup");
+  fallback.igwin = 3;
+  fallback.igwinx = 0;
+  if (!run_steady(mosaic_window, fallback, bypassed, "mosaic_bypassed") ||
+      bypassed.width != unmasked.width || bypassed.height != unmasked.height || bypassed.pixels != unmasked.pixels)
+    return fail("mosaic fallback ignore-window");
+
   std::puts("mode7_hd: stock_invariant=ok scale_1_2_4=ok analytic_match=ok hdma_perspective=ok "
             "supersample_2x=ok mosaic_modes=ok save_state_reload=ok hdma_grad_win=ok "
-            "widescreen=ok markers=ok ignore_window=ok mode0_layers=ok mode0_interlace=ok");
+            "widescreen=ok markers=ok ignore_window=ok mode0_layers=ok mode0_interlace=ok mosaic_fallback_window=ok");
   return 0;
 }

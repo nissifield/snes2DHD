@@ -9,7 +9,7 @@ TIMEOUT = 120
 EXPECTED = (
     "mode7_hd: stock_invariant=ok scale_1_2_4=ok analytic_match=ok "
     "hdma_perspective=ok supersample_2x=ok mosaic_modes=ok save_state_reload=ok hdma_grad_win=ok "
-    "widescreen=ok markers=ok ignore_window=ok mode0_layers=ok mode0_interlace=ok"
+    "widescreen=ok markers=ok ignore_window=ok mode0_layers=ok mode0_interlace=ok mosaic_fallback_window=ok"
 )
 
 
@@ -18,7 +18,10 @@ def main() -> int:
         print("usage: test_mode7_hd.py <test_mode7_hd binary>", file=sys.stderr)
         return 2
     binary, maker = Path(sys.argv[1]).resolve(), Path(__file__).with_name("make_mode7_rom.py")
-    variants = ("flat", "hdma", "hdma-nonmono", "mosaic", "hdma-grad-win", "mode0-layers", "mode0-interlace")
+    variants = (
+        "flat", "hdma", "hdma-nonmono", "mosaic", "hdma-grad-win",
+        "mode0-layers", "mode0-interlace", "mosaic-window",
+    )
     with tempfile.TemporaryDirectory() as directory:
         roms = [str(Path(directory) / f"{v}.sfc") for v in variants]
         for path, variant in zip(roms, variants):
