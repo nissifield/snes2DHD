@@ -157,6 +157,7 @@ ares::Node::System root;
 HdMode7Settings hd_mode7_settings{};
 
 using AresPPU = ares::SuperFamicom::PPUPerformance;
+inline constexpr std::size_t kHdMaxLineWidth = kMode7ScreenWidth + 2u * kHdMaxWidescreenExt;
 
 auto ensure_luma_table(HeadlessPlatform::HdState& hd, AresPPU& ppu) -> void {
   if(!hd.luma.empty()) return;
@@ -176,6 +177,42 @@ auto capture_window(AresPPU& ppu, Win& win, Arg arg, std::array<bool, kMode7Scre
   bool tmp[448]{};
   ppu.window.render(win, arg, tmp);
   std::copy(tmp, tmp + kMode7ScreenWidth, out.begin());
+}
+
+auto render_mode7_layer_windows(const HdBgLayerState& layer, const HdWindowLineState& win, std::uint32_t ws,
+                                bool stretch, std::span<bool> above, std::span<bool> below) -> void {
+  render_hd_layer_window(layer.window, layer.window_above_enable, win.one_left, win.one_right,
+                         win.two_left, win.two_right, ws, stretch, above);
+  render_hd_layer_window(layer.window, layer.window_below_enable, win.one_left, win.one_right,
+                         win.two_left, win.two_right, ws, stretch, below);
+}
+
+auto capture_hd_pixel(const AresPPU::DAC::Pixel& pixel) -> HeadlessPlatform::HdAuxLine::Pixel15 {
+  return {static_cast<std::uint8_t>(pixel.source), static_cast<std::uint8_t>(pixel.priority),
+          static_cast<std::uint16_t>(pixel.color & 0x7fffu)};
+}
+
+auto capture_mode7_fallback(AresPPU& ppu, AresPPU::Background& bg, const HdBgLayerState& layer,
+                            const HdWindowLineState& win, const HdMode7Settings& s,
+                            std::uint32_t ws, HeadlessPlatform::HdAuxLine& aux) -> void {
+  // Capture unmasked mosaic samples before combining layers using the HD window coordinates.
+  ppu.dac.prepare();
+  bg.window.aboveEnable = false;
+  bg.window.belowEnable = false;
+  bg.render();
+  bg.window.aboveEnable = layer.window_above_enable;
+  bg.window.belowEnable = layer.window_below_enable;
+  std::array<bool, kHdMaxLineWidth> above{}, below{};
+  render_mode7_layer_windows(layer, win, ws, s.strwin, above, below);
+  auto merge = [&](int x, const AresPPU::DAC::Pixel& pixel, std::uint8_t col_mask,
+                   std::span<const bool> masked, HeadlessPlatform::HdAuxLine::Pixel15& out) {
+    if(pixel.priority > out.priority && !masked[hd_win_x_ad(x, ws, s.igwin, s.igwinx, col_mask)])
+      out = capture_hd_pixel(pixel);
+  };
+  for(int x = 0; x < kMode7ScreenWidth; ++x) {
+    merge(x, ppu.dac.above[x], win.window.above_mask, above, aux.above[x]);
+    merge(x, ppu.dac.below[x], win.window.below_mask, below, aux.below[x]);
+  }
 }
 
 auto capture_hd_layers(const AresPPU& ppu, std::uint32_t y, const HdWindowLineState& win,
@@ -278,7 +315,7 @@ auto hd_flush(void* ctx, const AresPPU& ppu) -> void {
   const bool ws_ovr = hd_ws_override(s.ws_mode, hd.groups.count);
   const bool ws_bg_black = hd_ws_bg_col(s.ws_bg_col, ws_ovr);
   const std::uint32_t wsm = ws_ext == 0u || ws_ovr ? 0u : s.ws_marker;
-  std::array<bool, kMode7ScreenWidth + 2u * kHdMaxWidescreenExt> layer_above{}, layer_below{};
+  std::array<bool, kHdMaxLineWidth> layer_above{}, layer_below{};
 
   for(std::uint32_t y = hd.line_start; y < line_end; ++y) {
     const auto& aux = hd.aux[y];
@@ -313,12 +350,7 @@ auto hd_flush(void* ctx, const AresPPU& ppu) -> void {
         std::span<const bool> below = extbg ? aux.bg2_win_below : aux.bg1_win_below;
         if(aux.use_ws_hd) {
           const auto& layer = aux.bg_layers[extbg ? 1 : 0];
-          auto render_window = [&](bool enabled, std::span<bool> mask) {
-            render_hd_layer_window(layer.window, enabled, win.one_left, win.one_right, win.two_left, win.two_right,
-                                   ws_ext, s.strwin, mask);
-          };
-          render_window(layer.window_above_enable, layer_above);
-          render_window(layer.window_below_enable, layer_below);
+          render_mode7_layer_windows(layer, win, ws_ext, s.strwin, layer_above, layer_below);
           above = layer_above;
           below = layer_below;
         }
@@ -524,10 +556,9 @@ auto hd_scanline(void* ctx, AresPPU& ppu) -> void {
     const bool fallback_bg1 = aux.is_mode7_hd && !should_render_mode7_hd(line, false, s);
     const bool fallback_bg2 = aux.extbg && !should_render_mode7_hd(line, true, s);
     aux.m7_fallback = fallback_bg1 || fallback_bg2;
-    if(!aux.m7_fallback) return;
-    ppu.dac.prepare();
-    if(fallback_bg1) ppu.bg1.render();
-    if(fallback_bg2) ppu.bg2.render();
+    if(fallback_bg1) capture_mode7_fallback(ppu, ppu.bg1, aux.bg_layers[0], hd.win[y], s, hd.frame_ws_ext, aux);
+    if(fallback_bg2) capture_mode7_fallback(ppu, ppu.bg2, aux.bg_layers[1], hd.win[y], s, hd.frame_ws_ext, aux);
+    return;
   } else if(aux.is_mode7_hd) {
     capture_window(ppu, ppu.bg1.window, static_cast<bool>(ppu.bg1.window.aboveEnable), aux.bg1_win_above);
     capture_window(ppu, ppu.bg1.window, static_cast<bool>(ppu.bg1.window.belowEnable), aux.bg1_win_below);
@@ -544,10 +575,8 @@ auto hd_scanline(void* ctx, AresPPU& ppu) -> void {
     ppu.bg1.render(); ppu.bg2.render(); ppu.bg3.render(); ppu.bg4.render(); ppu.obj.render();
   }
   for(std::size_t x = 0; x < static_cast<std::size_t>(kMode7ScreenWidth); ++x) {
-    aux.above[x] = {static_cast<std::uint8_t>(ppu.dac.above[x].source), static_cast<std::uint8_t>(ppu.dac.above[x].priority),
-                    static_cast<std::uint16_t>(ppu.dac.above[x].color & 0x7fffu)};
-    aux.below[x] = {static_cast<std::uint8_t>(ppu.dac.below[x].source), static_cast<std::uint8_t>(ppu.dac.below[x].priority),
-                    static_cast<std::uint16_t>(ppu.dac.below[x].color & 0x7fffu)};
+    aux.above[x] = capture_hd_pixel(ppu.dac.above[x]);
+    aux.below[x] = capture_hd_pixel(ppu.dac.below[x]);
   }
 }
 
