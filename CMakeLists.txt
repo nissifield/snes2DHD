@@ -34,6 +34,12 @@ add_library(snes2dhd_core STATIC
   ${ARES_DIR}/thirdparty/sljit/sljit_src/sljitLir.c
   src/core/core.cpp
   src/core/tap_adapter.cpp
+  src/core/bsnes_hd_mode7.cpp
+  src/core/bsnes_hd_line.cpp
+  src/core/bsnes_hd_window.cpp
+  src/core/bsnes_hd_widescreen.cpp
+  src/core/bsnes_hd_obj.cpp
+  src/core/bsnes_hd_bg.cpp
 )
 
 target_include_directories(snes2dhd_core PUBLIC ${CMAKE_SOURCE_DIR}/src)
@@ -101,6 +107,27 @@ target_link_libraries(snes2dhd_scene PUBLIC snes2dhd_profile PRIVATE snes2dhd_to
 add_executable(test_scene_builder tests/scene/test_scene_builder.cpp)
 target_link_libraries(test_scene_builder PRIVATE snes2dhd_scene snes2dhd_tools)
 
+add_executable(test_bsnes_hd_mode7 tests/headless/test_bsnes_hd_mode7.cpp)
+target_link_libraries(test_bsnes_hd_mode7 PRIVATE snes2dhd_core)
+
+add_executable(test_bsnes_hd_line tests/headless/test_bsnes_hd_line.cpp)
+target_link_libraries(test_bsnes_hd_line PRIVATE snes2dhd_core)
+
+add_executable(test_bsnes_hd_window tests/headless/test_bsnes_hd_window.cpp)
+target_link_libraries(test_bsnes_hd_window PRIVATE snes2dhd_core)
+
+add_executable(test_bsnes_hd_widescreen tests/headless/test_bsnes_hd_widescreen.cpp)
+target_link_libraries(test_bsnes_hd_widescreen PRIVATE snes2dhd_core)
+
+add_executable(test_bsnes_hd_obj tests/headless/test_bsnes_hd_obj.cpp)
+target_link_libraries(test_bsnes_hd_obj PRIVATE snes2dhd_core)
+
+add_executable(test_bsnes_hd_bg tests/headless/test_bsnes_hd_bg.cpp)
+target_link_libraries(test_bsnes_hd_bg PRIVATE snes2dhd_core)
+
+add_executable(test_mode7_hd tests/headless/test_mode7_hd.cpp)
+target_link_libraries(test_mode7_hd PRIVATE snes2dhd_core)
+
 find_package(SDL3 REQUIRED CONFIG COMPONENTS SDL3)
 add_executable(snes2dhd src/frontend/main.cpp)
 target_link_libraries(snes2dhd PRIVATE snes2dhd_core snes2dhd_scene SDL3::SDL3)
@@ -154,6 +181,27 @@ add_test(NAME headless_save_state
 )
 add_test(NAME frame_state
   COMMAND $<TARGET_FILE:test_frame_state>
+)
+add_test(NAME bsnes_hd_mode7
+  COMMAND $<TARGET_FILE:test_bsnes_hd_mode7>
+)
+add_test(NAME bsnes_hd_line
+  COMMAND $<TARGET_FILE:test_bsnes_hd_line>
+)
+add_test(NAME bsnes_hd_window
+  COMMAND $<TARGET_FILE:test_bsnes_hd_window>
+)
+add_test(NAME bsnes_hd_widescreen
+  COMMAND $<TARGET_FILE:test_bsnes_hd_widescreen>
+)
+add_test(NAME bsnes_hd_obj
+  COMMAND $<TARGET_FILE:test_bsnes_hd_obj>
+)
+add_test(NAME bsnes_hd_bg
+  COMMAND $<TARGET_FILE:test_bsnes_hd_bg>
+)
+add_test(NAME headless_mode7_hd
+  COMMAND Python3::Interpreter ${CMAKE_SOURCE_DIR}/tests/headless/test_mode7_hd.py $<TARGET_FILE:test_mode7_hd>
 )
 add_test(NAME keyboard_input
   COMMAND $<TARGET_FILE:test_keyboard_input>

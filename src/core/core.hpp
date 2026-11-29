@@ -74,6 +74,20 @@ bool has_sram();
 std::string load_sram(const std::string& path);
 std::string save_sram(const std::string& path);
 
+struct HdMode7Settings {
+  std::uint32_t scale = 0;
+  std::uint32_t supersample = 1;
+  std::uint32_t perspective = 1;
+  std::uint32_t mosaic = 1;
+  std::uint32_t bg_grad = 0;
+  std::uint32_t wind_rad = 0;
+
+  bool operator==(const HdMode7Settings&) const = default;
+};
+
+void set_hd_mode7(const HdMode7Settings& settings);
+HdMode7Settings get_hd_mode7();
+
 void unload();
 
 }

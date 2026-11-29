@@ -1,0 +1,118 @@
+Upstream-Pin: 0aafd85789215e84e1e43415c07d4c88461b7899
+License: ISC
+Subject: sfc/ppu-performance: add optional scanline snapshot/flush hook
+
+diff --git a/external/ares/ares/sfc/ppu-performance/io.cpp b/external/ares/ares/sfc/ppu-performance/io.cpp
+index 5858a83..92e8265 100644
+--- a/external/ares/ares/sfc/ppu-performance/io.cpp
++++ b/external/ares/ares/sfc/ppu-performance/io.cpp
+@@ -24,6 +24,7 @@ alwaysinline auto PPU::readVRAM() -> n16 {
+ 
+ alwaysinline auto PPU::writeVRAM(n1 byte, n8 data) -> void {
+   if(!io.displayDisable && cpu.vcounter() < vdisp()) return;
++  if(hdActive() && hdHook.flush) hdHook.flush(hdHook.context, *this);
+   auto address = addressVRAM();
+   vram[address].byte(byte) = data;
+ }
+diff --git a/external/ares/ares/sfc/ppu-performance/ppu.cpp b/external/ares/ares/sfc/ppu-performance/ppu.cpp
+index 1227989..dc65a0b 100644
+--- a/external/ares/ares/sfc/ppu-performance/ppu.cpp
++++ b/external/ares/ares/sfc/ppu-performance/ppu.cpp
+@@ -40,6 +40,7 @@ auto PPU::load(Node::Object parent) -> void {
+ }
+ 
+ auto PPU::unload() -> void {
++  hdHook = {};
+   debugger.unload(node);
+   vramSize.reset();
+   deepBlackBoost.reset();
+@@ -61,20 +62,25 @@ auto PPU::main() -> void {
+     state.overscan   = io.overscan;
+     obj.io.rangeOver = 0;
+     obj.io.timeOver  = 0;
++    if(hdActive() && !runAhead() && hdHook.beginFrame) hdHook.beginFrame(hdHook.context, *this);
+   }
+ 
+   if(vcounter() && vcounter() < vdisp() && !runAhead()) {
+     step(renderingCycle);
+     mosaic.scanline();
+-    dac.prepare();
+-    if(!io.displayDisable) {
+-      bg1.render();
+-      bg2.render();
+-      bg3.render();
+-      bg4.render();
+-      obj.render();
++    if(hdActive() && hdHook.scanline) {
++      hdHook.scanline(hdHook.context, *this);
++    } else {
++      dac.prepare();
++      if(!io.displayDisable) {
++        bg1.render();
++        bg2.render();
++        bg3.render();
++        bg4.render();
++        obj.render();
++      }
++      dac.render();
+     }
+-    dac.render();
+   }
+ 
+   if(vcounter() == vdisp()) {
+@@ -82,6 +88,12 @@ auto PPU::main() -> void {
+   }
+ 
+   if(vcounter() == 240) {
++    if(hdActive()) {
++      if(!runAhead() && hdHook.endFrame) hdHook.endFrame(hdHook.context, *this);
++      scheduler.exit(Event::Frame);
++      step(hperiod() - hcounter());
++      return;
++    }
+     if(state.interlace == 0) screen->setProgressive(0);
+     if(state.interlace == 1) screen->setInterlace(field());
+     auto yScale = state.interlace ? 2 : 1;
+@@ -169,6 +181,7 @@ auto PPU::power(bool reset) -> void {
+   if(title == "FIREPOWER 2000" || title == "SUPER SWIV") renderingCycle = 32;
+   if(title == "NHL '94" || title == "NHL PROHOCKEY'94") renderingCycle = 32;
+   if(title == "Sugoro Quest++") renderingCycle = 128;
++  if(hdHook.reset) hdHook.reset(hdHook.context);
+ }
+ 
+ }
+diff --git a/external/ares/ares/sfc/ppu-performance/ppu.hpp b/external/ares/ares/sfc/ppu-performance/ppu.hpp
+index e0a9bf1..f59ad12 100644
+--- a/external/ares/ares/sfc/ppu-performance/ppu.hpp
++++ b/external/ares/ares/sfc/ppu-performance/ppu.hpp
+@@ -62,6 +62,18 @@ struct PPU : PPUBase::Implementation, PPUcounter {
+   auto serialize(serializer&) -> void override;
+ 
+ //private:
++  struct HdHook {
++    void* context = nullptr;
++    bool (*active)(void* context) = nullptr;
++    void (*beginFrame)(void* context, const PPU& ppu) = nullptr;
++    void (*scanline)(void* context, PPU& ppu) = nullptr;
++    void (*flush)(void* context, const PPU& ppu) = nullptr;
++    void (*endFrame)(void* context, const PPU& ppu) = nullptr;
++    void (*reset)(void* context) = nullptr;
++  } hdHook;
++
++  auto hdActive() const -> bool { return hdHook.active && hdHook.active(hdHook.context); }
++
+   struct Source { enum : u32 { BG1, BG2, BG3, BG4, OBJ1, OBJ2, COL }; };
+ 
+   n32 renderingCycle;
+diff --git a/external/ares/ares/sfc/ppu-performance/serialization.cpp b/external/ares/ares/sfc/ppu-performance/serialization.cpp
+index a5ed443..002719e 100644
+--- a/external/ares/ares/sfc/ppu-performance/serialization.cpp
++++ b/external/ares/ares/sfc/ppu-performance/serialization.cpp
+@@ -66,6 +66,7 @@ auto PPU::serialize(serializer& s) -> void {
+   s(bg4);
+   s(obj);
+   s(dac);
++  if(s.reading() && hdHook.reset) hdHook.reset(hdHook.context);
+ }
+ 
+ auto PPU::Window::Layer::serialize(serializer& s) -> void {

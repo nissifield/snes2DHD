@@ -40,6 +40,7 @@ auto PPU::load(Node::Object parent) -> void {
 }
 
 auto PPU::unload() -> void {
+  hdHook = {};
   debugger.unload(node);
   vramSize.reset();
   deepBlackBoost.reset();
@@ -61,20 +62,25 @@ auto PPU::main() -> void {
     state.overscan   = io.overscan;
     obj.io.rangeOver = 0;
     obj.io.timeOver  = 0;
+    if(hdActive() && !runAhead() && hdHook.beginFrame) hdHook.beginFrame(hdHook.context, *this);
   }
 
   if(vcounter() && vcounter() < vdisp() && !runAhead()) {
     step(renderingCycle);
     mosaic.scanline();
-    dac.prepare();
-    if(!io.displayDisable) {
-      bg1.render();
-      bg2.render();
-      bg3.render();
-      bg4.render();
-      obj.render();
+    if(hdActive() && hdHook.scanline) {
+      hdHook.scanline(hdHook.context, *this);
+    } else {
+      dac.prepare();
+      if(!io.displayDisable) {
+        bg1.render();
+        bg2.render();
+        bg3.render();
+        bg4.render();
+        obj.render();
+      }
+      dac.render();
     }
-    dac.render();
   }
 
   if(vcounter() == vdisp()) {
@@ -82,6 +88,12 @@ auto PPU::main() -> void {
   }
 
   if(vcounter() == 240) {
+    if(hdActive()) {
+      if(!runAhead() && hdHook.endFrame) hdHook.endFrame(hdHook.context, *this);
+      scheduler.exit(Event::Frame);
+      step(hperiod() - hcounter());
+      return;
+    }
     if(state.interlace == 0) screen->setProgressive(0);
     if(state.interlace == 1) screen->setInterlace(field());
     auto yScale = state.interlace ? 2 : 1;
@@ -169,6 +181,7 @@ auto PPU::power(bool reset) -> void {
   if(title == "FIREPOWER 2000" || title == "SUPER SWIV") renderingCycle = 32;
   if(title == "NHL '94" || title == "NHL PROHOCKEY'94") renderingCycle = 32;
   if(title == "Sugoro Quest++") renderingCycle = 128;
+  if(hdHook.reset) hdHook.reset(hdHook.context);
 }
 
 }

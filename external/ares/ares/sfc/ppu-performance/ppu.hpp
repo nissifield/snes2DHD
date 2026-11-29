@@ -62,6 +62,18 @@ struct PPU : PPUBase::Implementation, PPUcounter {
   auto serialize(serializer&) -> void override;
 
 //private:
+  struct HdHook {
+    void* context = nullptr;
+    bool (*active)(void* context) = nullptr;
+    void (*beginFrame)(void* context, const PPU& ppu) = nullptr;
+    void (*scanline)(void* context, PPU& ppu) = nullptr;
+    void (*flush)(void* context, const PPU& ppu) = nullptr;
+    void (*endFrame)(void* context, const PPU& ppu) = nullptr;
+    void (*reset)(void* context) = nullptr;
+  } hdHook;
+
+  auto hdActive() const -> bool { return hdHook.active && hdHook.active(hdHook.context); }
+
   struct Source { enum : u32 { BG1, BG2, BG3, BG4, OBJ1, OBJ2, COL }; };
 
   n32 renderingCycle;

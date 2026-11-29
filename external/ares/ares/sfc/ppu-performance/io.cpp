@@ -24,6 +24,7 @@ alwaysinline auto PPU::readVRAM() -> n16 {
 
 alwaysinline auto PPU::writeVRAM(n1 byte, n8 data) -> void {
   if(!io.displayDisable && cpu.vcounter() < vdisp()) return;
+  if(hdActive() && hdHook.flush) hdHook.flush(hdHook.context, *this);
   auto address = addressVRAM();
   vram[address].byte(byte) = data;
 }

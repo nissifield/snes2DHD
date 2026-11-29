@@ -66,6 +66,7 @@ auto PPU::serialize(serializer& s) -> void {
   s(bg4);
   s(obj);
   s(dac);
+  if(s.reading() && hdHook.reset) hdHook.reset(hdHook.context);
 }
 
 auto PPU::Window::Layer::serialize(serializer& s) -> void {
