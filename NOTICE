@@ -9,6 +9,11 @@ Licence map
   AGENTS.md and .agents/*.md with attribution
 - external/ares (from M1): ISC, ares team, Near et al. (external/ares/LICENSE);
   bundled sljit is BSD-2-Clause, Zoltan Herczeg (external/ares/thirdparty/sljit/LICENSE)
+- src/core/bsnes_hd_*: GNU General Public License v3.0 only, SPDX: GPL-3.0-only
+  (LICENSES/GPL-3.0-only.txt), adapted from bsnes-hd
+  (https://github.com/DerKoun/bsnes-hd, commit fc26b25ea236f0f877f0265d2a2c37dfd93dfde9),
+  Copyright (c) 2004-2021 Near, DerKoun; combined with AGPL-3.0-or-later under
+  GPLv3 §13 / AGPLv3 §13
 - assets/branding tagline font: DejaVu Sans (Bitstream Vera Font License), outlined; see
   assets/branding/README-branding.md
 

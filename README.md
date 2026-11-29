@@ -78,6 +78,7 @@ See [ROADMAP.md](./ROADMAP.md) for milestone outcomes and [docs/design.md](./doc
 Project-original code is **AGPL-3.0-or-later**; profiles and project-original assets are **CC BY-SA 4.0**. See [NOTICE](./NOTICE) for the licence map and third-party notices.
 
 - **[ares](https://github.com/ares-emulator/ares) — ISC:** the SNES emulation core, developed by the ares team, Near and other contributors, vendored at a pinned commit. Its copyright and licence notices are preserved in [external/ares/LICENSE](./external/ares/LICENSE).
+- **[bsnes-hd](https://github.com/DerKoun/bsnes-hd) — GPL-3.0-only:** Mode 7 HD components (`src/core/bsnes_hd_*`), Copyright (c) 2004–2021 Near and DerKoun, combined with snes2DHD's AGPL-3.0-or-later code under GPLv3 §13 / AGPLv3 §13. Its licence text is preserved in [LICENSES/GPL-3.0-only.txt](./LICENSES/GPL-3.0-only.txt); see [NOTICE](./NOTICE) for commit provenance.
 - **ponytail — MIT:** the project's minimal-code contribution rules.
 - **Inspiration:** 3dSen by Geod Studio and Octopath Traveler's HD-2D look.
 
