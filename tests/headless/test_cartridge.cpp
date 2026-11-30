@@ -302,8 +302,7 @@ auto main() -> int {
   }
   check_channel("ExHiROM NTSC", exhirom, 'R');
 
-  // The display stays blank until the SPC IPL accepts and executes an upload.
-  auto spc_rom = make_lorom(0x001f, 0x01, true, false);
+  // The second block can report success only by reading past the first block's counter wrap.
   std::vector<std::uint8_t> boot = {0x78, 0x18, 0xfb};
   auto write_port = [&](std::uint8_t port, std::uint8_t value) {
     boot.insert(boot.end(), {0xa9, value, 0x8d, port, 0x21});
@@ -313,26 +312,39 @@ auto main() -> int {
   };
   wait_port(0x40, 0xaa);
   wait_port(0x41, 0xbb);
-  write_port(0x42, 0x00);
-  write_port(0x43, 0x02);  // destination $0200
-  write_port(0x41, 0x01);
-  write_port(0x40, 0xcc);
-  wait_port(0x40, 0xcc);
-  // Original SPC program: MOV $F4,#$5A; BRA forever.
-  const std::uint8_t program[] = {0x8f, 0x5a, 0xf4, 0x2f, 0xfe};
-  for(std::uint8_t index = 0; index < sizeof(program); ++index) {
-    write_port(0x41, program[index]);
-    write_port(0x40, index);
-    wait_port(0x40, index);
-  }
+  auto upload = [&](std::uint16_t address, std::span<const std::uint8_t> data,
+                    std::uint8_t kick) {
+    write_port(0x42, static_cast<std::uint8_t>(address));
+    write_port(0x43, static_cast<std::uint8_t>(address >> 8));
+    write_port(0x41, 0x01);
+    write_port(0x40, kick);
+    wait_port(0x40, kick);
+    for(std::size_t index = 0; index < data.size(); ++index) {
+      const auto counter = static_cast<std::uint8_t>(index);
+      write_port(0x41, data[index]);
+      write_port(0x40, counter);
+      wait_port(0x40, counter);
+    }
+  };
+  std::vector<std::uint8_t> data(257, 0);
+  data.back() = 0x5a;  // $0300, after the counter wraps from $FF to $00
+  upload(0x0200, data, 0xcc);
+  // Original SPC program: MOV A,!$0300; MOV $F4,A; BRA forever.
+  const std::uint8_t program[] = {0xe5, 0x00, 0x03, 0xc4, 0xf4, 0x2f, 0xfe};
+  upload(0x0400, program, 0x02);  // previous block's final counter + 2
   write_port(0x41, 0x00);
   write_port(0x40, sizeof(program) + 1);
   wait_port(0x40, 0x5a);
   const auto red = make_constant_colour_code(0x001f);
   boot.insert(boot.end(), red.begin(), red.end());
-  for(std::size_t i = 0; i < boot.size(); ++i) spc_rom[i] = boot[i];
-  const auto spc_path = write_rom(tmp.path / "spc-upload.sfc", spc_rom);
-  check_channel("SPC IPL upload", run_rom("SPC IPL upload", spc_path, 4), 'R');
+  for(const std::uint8_t region_code : {0x01, 0x02}) {
+    const char* label = region_code == 0x01 ? "SPC IPL upload NTSC" : "SPC IPL upload PAL";
+    auto spc_rom = make_lorom(0x001f, region_code, true, false);
+    for(std::size_t i = 0; i < boot.size(); ++i) spc_rom[i] = boot[i];
+    finalize_header(spc_rom, 0x7fc0, "SYNTH SPC UPLOAD     ", 0x20, 0x05, region_code);
+    const auto spc_path = write_rom(tmp.path / "spc-upload.sfc", spc_rom);
+    check_channel(label, run_rom(label, spc_path, 4), 'R');
+  }
 
   if(failures) {
     std::fprintf(stderr, "cartridge: %d failure(s)\n", failures);
