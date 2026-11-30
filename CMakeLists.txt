@@ -121,6 +121,9 @@ target_link_libraries(test_render_toggle PRIVATE snes2dhd_scene)
 add_executable(test_hd_frame tests/frontend/test_hd_frame.cpp)
 target_link_libraries(test_hd_frame PRIVATE snes2dhd_core)
 
+add_executable(test_hd_preview tests/frontend/test_hd_preview.cpp src/frontend/hd_preview.cpp)
+target_link_libraries(test_hd_preview PRIVATE snes2dhd_renderer)
+
 add_library(snes2dhd_renderer STATIC
   src/renderer/gpu_presenter.cpp
   src/renderer/renderer.cpp
@@ -185,6 +188,9 @@ add_test(NAME hd_frame
   COMMAND $<TARGET_FILE:test_hd_frame> ${CMAKE_BINARY_DIR}/m2-demo.sfc ${CMAKE_BINARY_DIR}/m2-mode7.sfc
 )
 set_tests_properties(hd_frame PROPERTIES FIXTURES_REQUIRED "m2_demo;m2_mode7")
+add_test(NAME hd_preview
+  COMMAND $<TARGET_FILE:test_hd_preview>
+)
 add_test(NAME profile_loader
   COMMAND $<TARGET_FILE:test_profile>
 )

@@ -325,7 +325,8 @@ auto build_billboards(const FrameState& frame, const profile::SceneRule& rule, c
     bb.height = static_cast<float>(sprite_h);
     if(sr && sr->mode != profile::RenderMode::Stock2D) {
       bb.depth = sr->depth_bias;
-      bb.height *= sr->height_scale;
+      bb.height_scale = sr->height_scale;
+      bb.height *= bb.height_scale;
       bb.voxel = (sr->mode == profile::RenderMode::Voxel);
     }
     billboards.push_back(bb);

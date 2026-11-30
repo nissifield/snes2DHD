@@ -32,6 +32,7 @@ struct Billboard {
   float width = 8.0f;
   float height = 8.0f;
   bool voxel = false;
+  float height_scale = 1.0f;
 
   bool operator==(const Billboard&) const = default;
 };

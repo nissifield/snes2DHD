@@ -26,6 +26,7 @@ struct Surface {
   unsigned tag = 0;
   Bounds bounds;
   bool ground = false;
+  float height_scale = 1.0f;
 };
 
 auto safe_depth(float value) -> float {
@@ -98,10 +99,12 @@ HdPreview make_hd_preview(const HdFrame& frame, const scene::Scene& scene, float
       if(b.left >= b.right || b.top >= b.bottom) continue;
       const auto* rule = rules[i];
       const float depth = rule ? safe_depth(rule->depth) : 0.0f;
+      const float height_scale = rule && std::isfinite(rule->height_scale) && rule->height_scale > 0.0f
+          ? rule->height_scale : 1.0f;
       geometry.billboards.push_back({static_cast<std::uint8_t>(i), static_cast<float>(b.left),
           static_cast<float>(b.top), depth, static_cast<float>(b.right - b.left),
           static_cast<float>(b.bottom - b.top), false});
-      surfaces.push_back({texture, depth, frame.priorities[4], static_cast<unsigned>(i + 1), b});
+      surfaces.push_back({texture, depth, frame.priorities[4], static_cast<unsigned>(i + 1), b, false, height_scale});
     }
   }
 
@@ -123,8 +126,14 @@ HdPreview make_hd_preview(const HdFrame& frame, const scene::Scene& scene, float
     const auto& bounds = surface.bounds;
     renderer::PreviewDraw draw{.vertices = {}, .texture = surface.texture, .sprite_tag = surface.tag};
     std::copy_n(batch.vertices.begin() + i * 4, 4, draw.vertices.begin());
+    const float bottom = draw.vertices.front().y;
     for(auto& v : draw.vertices) {
       v.x *= aspect;
+      if(surface.height_scale != 1.0f) {
+        constexpr double max_world_height = 10000.0;
+        const double offset = static_cast<double>(v.y - bottom) * surface.height_scale;
+        v.y = bottom + static_cast<float>(std::min(offset, max_world_height));
+      }
       v.u = (bounds.left + (bounds.right - bounds.left) * v.u) / width;
       v.v = (bounds.top + (bounds.bottom - bounds.top) * v.v) / height;
       if(surface.ground) {
