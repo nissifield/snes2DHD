@@ -1,4 +1,5 @@
 #include "core.hpp"
+#include "spc_ipl.hpp"
 
 #include <core/hd_frame.hpp>
 #include <core/tap_adapter.hpp>
@@ -484,6 +485,7 @@ auto make_system_pak() -> std::shared_ptr<nall::vfs::directory> {
     "    map address=20-3f,a0-bf:6000-7fff mask=0xe000\n";
 
   auto pak = std::make_shared<nall::vfs::directory>();
+  pak->append("ipl.rom", std::span<const u8>(SpcIpl));
   pak->append("boards.bml", std::span<const u8>((const u8*)boards, sizeof(boards) - 1));
   return pak;
 }
