@@ -184,10 +184,27 @@ add_test(NAME make_m2_mode7_demo
           ${CMAKE_BINARY_DIR}/m2-mode7.sfc ${CMAKE_BINARY_DIR}/m2-mode7.json
 )
 set_tests_properties(make_m2_mode7_demo PROPERTIES FIXTURES_SETUP m2_mode7)
+add_test(NAME make_m2_mode7_motion
+  COMMAND Python3::Interpreter ${CMAKE_SOURCE_DIR}/tests/frontend/make_m2_demo_rom.py --mode7-motion
+          ${CMAKE_BINARY_DIR}/m2-mode7-motion.sfc ${CMAKE_BINARY_DIR}/m2-mode7-motion.json
+)
+set_tests_properties(make_m2_mode7_motion PROPERTIES FIXTURES_SETUP m2_mode7_motion)
+set(mode7_raster_roms)
+set(mode7_raster_fixtures)
+foreach(parameter unchanged a b c d hoffset voffset hcenter vcenter)
+  add_test(NAME make_m2_mode7_raster_${parameter}
+    COMMAND Python3::Interpreter ${CMAKE_SOURCE_DIR}/tests/frontend/make_m2_demo_rom.py --mode7-raster ${parameter}
+            ${CMAKE_BINARY_DIR}/m2-mode7-raster-${parameter}.sfc ${CMAKE_BINARY_DIR}/m2-mode7-raster-${parameter}.json
+  )
+  set_tests_properties(make_m2_mode7_raster_${parameter} PROPERTIES FIXTURES_SETUP m2_mode7_raster_${parameter})
+  list(APPEND mode7_raster_roms ${CMAKE_BINARY_DIR}/m2-mode7-raster-${parameter}.sfc)
+  list(APPEND mode7_raster_fixtures m2_mode7_raster_${parameter})
+endforeach()
 add_test(NAME hd_frame
   COMMAND $<TARGET_FILE:test_hd_frame> ${CMAKE_BINARY_DIR}/m2-demo.sfc ${CMAKE_BINARY_DIR}/m2-mode7.sfc
+          ${CMAKE_BINARY_DIR}/m2-mode7-motion.sfc ${mode7_raster_roms}
 )
-set_tests_properties(hd_frame PROPERTIES FIXTURES_REQUIRED "m2_demo;m2_mode7")
+set_tests_properties(hd_frame PROPERTIES FIXTURES_REQUIRED "m2_demo;m2_mode7;m2_mode7_motion;${mode7_raster_fixtures}")
 add_test(NAME hd_preview
   COMMAND $<TARGET_FILE:test_hd_preview>
 )

@@ -76,6 +76,7 @@ struct HeadlessPlatform : ares::Platform {
   std::array<std::uint8_t, 544> hd_oam{};
   std::array<std::uint16_t, 32768> hd_vram{};
   std::array<std::uint16_t, 256> hd_mode7_palette{};
+  std::array<std::uint16_t, 8> hd_mode7_transform{};
   std::array<bool, 128> hd_sprite_seen{};
   std::vector<std::uint32_t> hd_wram;
   std::uint8_t hd_obsel = 0, hd_m7sel = 0, hd_mode7_brightness = 0;
@@ -226,6 +227,10 @@ auto capture_hd_scanline(void* context, const CapturePPU& ppu) -> void {
   const bool blank = ppu.io.displayDisable;
   const bool mode7 = ppu.io.bgMode == 7 && ppu.bg1.io.aboveEnable;
   const auto m7sel = static_cast<std::uint8_t>((ppu.mode7.repeat << 6) | (ppu.mode7.vflip << 1) | ppu.mode7.hflip);
+  const std::array<std::uint16_t, 8> mode7_transform{
+    ppu.mode7.a, ppu.mode7.b, ppu.mode7.c, ppu.mode7.d,
+    ppu.mode7.hoffset, ppu.mode7.voffset, ppu.mode7.hcenter, ppu.mode7.vcenter,
+  };
   platform.hd_saw_blank |= blank;
   if(platform.hd_has_scene && !blank && frame.mode7 != mode7) {
     platform.hd_unsupported = true;
@@ -236,7 +241,8 @@ auto capture_hd_scanline(void* context, const CapturePPU& ppu) -> void {
       && (platform.hd_saw_blank || ppu.io.extbg || ppu.dac.io.directColor || ppu.mode7.repeat >= 2u
           || ppu.bg1.io.mosaicEnable || (layer_window.aboveEnable && (layer_window.oneEnable || layer_window.twoEnable))
           || !std::all_of(ppu.dac.windowAbove, ppu.dac.windowAbove + HdWidth, [](bool enabled) { return enabled; })
-          || (platform.hd_has_scene && (m7sel != platform.hd_m7sel || ppu.io.displayBrightness != platform.hd_mode7_brightness
+          || (platform.hd_has_scene && (mode7_transform != platform.hd_mode7_transform
+              || m7sel != platform.hd_m7sel || ppu.io.displayBrightness != platform.hd_mode7_brightness
               || !std::equal(platform.hd_mode7_palette.begin(), platform.hd_mode7_palette.end(), ppu.dac.cgram))))) {
     platform.hd_unsupported = true;
     return;
@@ -245,6 +251,7 @@ auto capture_hd_scanline(void* context, const CapturePPU& ppu) -> void {
   if(!blank && !platform.hd_has_scene) {
     frame.mode7 = mode7;
     platform.hd_m7sel = m7sel;
+    platform.hd_mode7_transform = mode7_transform;
     capture_hd_scene(platform, ppu, y, mode7);
     if(mode7) capture_mode7_map(platform, ppu, colors);
     std::copy_n(ppu.vram.data, platform.hd_vram.size(), platform.hd_vram.begin());

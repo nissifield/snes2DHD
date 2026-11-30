@@ -50,6 +50,6 @@ python3 snes2dhd-source/tools/roms/fetch_test_roms.py --dest "$PWD/preview/roms"
 
 ## Preview limits
 
-The HD path targets progressive frames with standard main-screen layers and a matching profile. Active color math, high-resolution modes and interlace select stock 2D. Mode 7 also falls back for features such as EXTBG, direct color, mosaic, nonwrapping tile maps and windows that mask the ground plane. A missing or mismatched profile and an unavailable Vulkan backend also select stock 2D.
+The HD path targets progressive frames with standard main-screen layers and a matching profile. Active color math, high-resolution modes and interlace select stock 2D. Mode 7 also falls back for features such as EXTBG, direct color, mosaic, nonwrapping tile maps and windows that mask the ground plane. Changes to Mode 7 matrix, scroll or center values during visible scanlines select stock 2D. Changes between frames remain supported. A missing or mismatched profile and an unavailable Vulkan backend also select stock 2D.
 
 The preview sorts full layers by profile depth and uses offset sprite shadows. It has been tested with Vulkan software rendering. The roadmap's 1080p at 60 fps target still needs a mid-range hardware GPU test.

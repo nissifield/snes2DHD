@@ -79,7 +79,15 @@ def build_mode0_rom():
     return pack_rom(code, ((0x200, pattern), (0x1000, front_map), (0x1800, back_map)), b"SNES2DHD M2 DEMO")
 
 
-def build_mode7_rom():
+MODE7_REGISTERS = {
+    "hoffset": (0x210D, 0, 32), "voffset": (0x210E, 0, 32),
+    "a": (0x211B, 192, 128), "b": (0x211C, 0, 128),
+    "c": (0x211D, 0, 128), "d": (0x211E, 192, 128),
+    "hcenter": (0x211F, 0, 64), "vcenter": (0x2120, 0, 64),
+}
+
+
+def build_mode7_rom(raster=None, motion=False):
     # Make a two-color checker with a bright grid, using the Mode 7 low/high VRAM byte lanes.
     floor = bytes(3 if x == 0 or y == 0 else index for index in (1, 2) for y in range(8) for x in range(8))
     floor_map = bytes(((x // 4) + (y // 4)) & 1 for y in range(128) for x in range(128))
@@ -89,17 +97,33 @@ def build_mode7_rom():
     dma_to_vram(code, 0x9000, 0, len(floor_map), interleaved=False)
     dma_to_vram(code, 0x8200, 0, len(floor), interleaved=False, high_byte=True)
     load_palette(code, ((0, 1, 3, 6), (1, 3, 12, 13), (2, 1, 7, 10), (3, 10, 24, 22)))
-    for address, value in ((0x210D, 0), (0x210E, 0), (0x211B, 256), (0x211C, 0), (0x211D, 0),
-                           (0x211E, 256), (0x211F, 0), (0x2120, 0)):
+    for address, value, _ in MODE7_REGISTERS.values():
+        if not raster and not motion and address in (0x211B, 0x211E):
+            value = 256
         store(code, address, value & 255)
         store(code, address, value >> 8)
     store(code, 0x212C, 1)
-    return pack_rom(code, ((0x200, floor), (0x1000, floor_map)), b"SNES2DHD M2 MODE 7")
+    payloads = [(0x200, floor), (0x1000, floor_map)]
+    if raster:
+        address, initial, changed = MODE7_REGISTERS["a" if raster == "unchanged" else raster]
+        if raster == "unchanged":
+            changed = initial
+        # Channel 1 writes both bytes to one port, once at each 64-line boundary.
+        table = bytes((64, initial & 255, initial >> 8, 64, changed & 255, changed >> 8, 0))
+        payloads.append((0x5000, table))
+        for register, value in ((0x4310, 2), (0x4311, address & 255), (0x4312, 0),
+                                (0x4313, 0xD0), (0x4314, 0), (0x420C, 2)):
+            store(code, register, value)
+    # Change scroll only in VBlank, so each visible frame still has one transform.
+    loop = bytes((0xAD, 0x12, 0x42, 0x10, 0xFB,  # wait for VBlank
+                  0xE6, 0x00, 0xA5, 0x00, 0x8D, 0x0D, 0x21, 0x9C, 0x0D, 0x21,
+                  0xAD, 0x12, 0x42, 0x30, 0xFB, 0x80, 0xEA)) if motion else None
+    return pack_rom(code, payloads, b"SNES2DHD M2 MODE 7", loop=loop)
 
 
-def pack_rom(code, payloads, title):
+def pack_rom(code, payloads, title, *, loop=None):
     store(code, 0x2100, 0x0F)
-    code.extend((0x80, 0xFE))  # BRA -2
+    code.extend(loop if loop else (0x80, 0xFE))  # BRA -2
     assert len(code) <= 0x200
 
     rom = bytearray(b"\xff" * 32768)
@@ -119,11 +143,16 @@ def main():
     parser.add_argument("rom", type=Path)
     parser.add_argument("profile", type=Path)
     parser.add_argument("--mode7", action="store_true", help="generate the Mode 7 floor instead")
+    variant = parser.add_mutually_exclusive_group()
+    variant.add_argument("--mode7-raster", choices=(*MODE7_REGISTERS, "unchanged"),
+                         help="change this Mode 7 register after 64 lines (or rewrite its initial value)")
+    variant.add_argument("--mode7-motion", action="store_true", help="change Mode 7 scroll between frames")
     args = parser.parse_args()
-    rom = build_mode7_rom() if args.mode7 else build_mode0_rom()
+    mode7 = args.mode7 or args.mode7_raster or args.mode7_motion
+    rom = build_mode7_rom(args.mode7_raster, args.mode7_motion) if mode7 else build_mode0_rom()
     profile = {
         "schema_version": 1,
-        "game_id": "snes2dhd-synthetic-mode7" if args.mode7 else "snes2dhd-synthetic-preview",
+        "game_id": "snes2dhd-synthetic-mode7" if mode7 else "snes2dhd-synthetic-preview",
         "rom_sha256": [hashlib.sha256(rom).hexdigest()],
         "scenes": [{
             "id": "preview",
