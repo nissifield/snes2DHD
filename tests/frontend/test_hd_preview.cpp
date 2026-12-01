@@ -22,10 +22,90 @@ auto fail(const char* message) -> int {
   return 1;
 }
 
+int check_stock_backgrounds() {
+  using namespace snes2dhd;
+  constexpr unsigned size = 32;
+  FrameState state;
+  state.width = state.height = size;
+  HdFrame frame;
+  frame.valid = true;
+  frame.width = frame.height = size;
+  frame.backdrop.resize(size * size, 0xff000000u);
+  for(unsigned layer = 0; layer < 2; ++layer) {
+    frame.backgrounds[layer].resize(size * size, 0xff123456u + layer);
+    frame.priorities[layer] = layer + 1;
+  }
+  profile::Profile profile;
+  auto& rule = profile.scenes.emplace_back();
+  for(const bool mode7 : {false, true}) {
+    state.reg_writes = {{0, 0x05, static_cast<std::uint8_t>(mode7 ? 7 : 0)}, {0, 0x2c, 3}};
+    frame.mode7 = mode7;
+    frame.mode7_map.resize(mode7 ? 1024u * 1024u : 0, 0xff654321u);
+    rule.layers = {{0, profile::RenderMode::Flat, 0.25f, 20.0f},
+                   {1, profile::RenderMode::Flat, -0.25f, 0.0f}};
+    const auto flat = detail::make_hd_preview(frame, scene::build_scene(state, profile), 1.0f);
+    if(flat.draws.size() != 3 || flat.textures.size() != 3)
+      return fail("flat backgrounds must remain supported");
+    const auto ground = std::find_if(flat.draws.begin(), flat.draws.end(),
+        [](const auto& draw) { return draw.repeat; });
+    if(mode7 && (ground == flat.draws.end() ||
+        flat.textures[ground->texture].pixels.data() != frame.mode7_map.data() ||
+        ground->vertices[0].z == ground->vertices[2].z))
+      return fail("flat Mode 7 must retain its projected ground map");
+    for(const unsigned stock_layer : {0u, 1u}) {
+      rule.layers[stock_layer].mode = profile::RenderMode::Stock2D;
+      for(const bool effects : {false, true}) {
+        rule.camera = effects ? profile::CameraPreset{70.0f, 45.0f, 5.0f} : profile::CameraPreset{};
+        rule.light = effects ? profile::LightPreset{0.3f, -0.4f, 0.2f, 0.7f, 0.6f, 0.5f}
+                             : profile::LightPreset{};
+        const auto stock_scene = scene::build_scene(state, profile);
+        if(stock_scene.is_stock_2d || !stock_scene.planes[stock_layer].stock_2d)
+          return fail("profile must produce a stock background in an HD scene");
+        const auto stock = detail::make_hd_preview(frame, stock_scene, 1.0f);
+        if(!stock.draws.empty() || !stock.textures.empty())
+          return fail("visible stock background must select whole-frame stock, including camera/effects");
+      }
+      rule.layers[stock_layer].mode = profile::RenderMode::Flat;
+    }
+
+    rule.layers[1].mode = profile::RenderMode::Stock2D;
+    frame.priorities[1] = 0;
+    if(detail::make_hd_preview(frame, scene::build_scene(state, profile), 1.0f).draws.size() != 2)
+      return fail("invisible configured-stock background must not disable HD");
+    frame.priorities[1] = 2;
+    frame.backgrounds[1].pop_back();
+    if(detail::make_hd_preview(frame, scene::build_scene(state, profile), 1.0f).draws.size() != 2)
+      return fail("stock background without a valid captured buffer must not disable HD");
+    frame.backgrounds[1].push_back(0xff123457u);
+    std::fill(frame.backgrounds[1].begin(), frame.backgrounds[1].end(), 0x00123457u);
+    if(detail::make_hd_preview(frame, scene::build_scene(state, profile), 1.0f).draws.size() != 2)
+      return fail("transparent stock background must not disable HD");
+    std::fill(frame.backgrounds[1].begin(), frame.backgrounds[1].end(), 0xff123457u);
+
+    rule.layers[1].mode = profile::RenderMode::Flat;
+    rule.layers[0].mode = profile::RenderMode::Stock2D;
+    std::fill(frame.backgrounds[0].begin(), frame.backgrounds[0].end(), 0x00123456u);
+    const auto hidden_ground = detail::make_hd_preview(frame, scene::build_scene(state, profile), 1.0f);
+    if(hidden_ground.draws.size() != 2 || std::any_of(hidden_ground.draws.begin(), hidden_ground.draws.end(),
+        [](const auto& draw) { return draw.repeat; }))
+      return fail("transparent stock ground must not project an opaque Mode 7 map");
+    std::fill(frame.backgrounds[0].begin(), frame.backgrounds[0].end(), 0xff123456u);
+    rule.layers[0].mode = profile::RenderMode::Flat;
+
+    rule.layers.erase(rule.layers.begin() + 1);
+    const auto unmatched = detail::make_hd_preview(frame, scene::build_scene(state, profile), 1.0f);
+    if(!unmatched.draws.empty() || !unmatched.textures.empty())
+      return fail("unprofiled visible background marked stock by scene builder must select stock");
+  }
+  std::puts("hd_preview: stock_background_fallback=ok flat_mode7_projection=ok");
+  return 0;
+}
+
 }  // namespace
 
 int main() {
   using namespace snes2dhd;
+  if(check_stock_backgrounds()) return 1;
   constexpr unsigned size = 32;
   FrameState state;
   state.width = state.height = size;

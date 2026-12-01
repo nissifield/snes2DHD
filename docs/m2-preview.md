@@ -52,4 +52,6 @@ python3 snes2dhd-source/tools/roms/fetch_test_roms.py --dest "$PWD/preview/roms"
 
 The HD path targets progressive frames with standard main-screen layers and a matching profile. Active color math, high-resolution modes and interlace select stock 2D. Mode 7 also falls back for features such as EXTBG, direct color, mosaic, nonwrapping tile maps and windows that mask the ground plane. Changes to Mode 7 matrix, scroll or center values during visible scanlines select stock 2D. Changes between frames remain supported. A missing or mismatched profile and an unavailable Vulkan backend also select stock 2D.
 
+Any visible background marked `stock2d`, including an enabled background omitted from the profile, selects stock 2D for the whole frame. The shared HD camera and effects cannot yet preserve stock backgrounds independently. This also applies to Mode 7 and mixed flat/stock scenes. Hidden or fully transparent stock backgrounds allow supported HD output. Flat Mode 7 ground projection remains supported.
+
 The preview sorts full layers by profile depth and uses offset sprite shadows. It has been tested with Vulkan software rendering. The roadmap's 1080p at 60 fps target still needs a mid-range hardware GPU test.

@@ -65,7 +65,13 @@ HdPreview make_hd_preview(const HdFrame& frame, const scene::Scene& scene, float
     if(frame.priorities[layer] == 0 || frame.backgrounds[layer].size() != area) continue;
     const auto rule = std::find_if(scene.planes.begin(), scene.planes.end(),
         [=](const scene::Plane& plane) { return plane.layer == layer; });
-    auto plane = rule != scene.planes.end() && !rule->stock_2d ? *rule : scene::Plane{layer};
+    if(rule != scene.planes.end() && rule->stock_2d) {
+      // shortcut: shared HD camera/effects require whole-frame stock until per-layer compositing exists.
+      if(std::any_of(frame.backgrounds[layer].begin(), frame.backgrounds[layer].end(),
+          [](std::uint32_t pixel) { return (pixel >> 24) != 0; })) return {};
+      continue;
+    }
+    auto plane = rule != scene.planes.end() ? *rule : scene::Plane{layer};
     const bool ground = layer == 0 && frame.mode7;
     const bool has_map = ground && frame.mode7_map.size() == 1024u * 1024u && scene.mode7.has_value();
     if(ground && plane.tilt_deg == 0.0f) plane.tilt_deg = 60.0f;
