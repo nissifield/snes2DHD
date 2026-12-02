@@ -28,7 +28,7 @@ jobs:
     steps:
       # git is needed before checkout; the host gets no installs.
       - name: Install build dependencies
-        run: dnf -y --setopt=install_weak_deps=False install gcc-c++ cmake ninja-build SDL3-devel python3 git
+        run: dnf -y --setopt=install_weak_deps=False install gcc-c++ cmake ninja-build SDL3-devel python3 python3-jsonschema git
 
       - name: Show toolchain and licence labels
         run: |
@@ -55,10 +55,11 @@ jobs:
 
       - name: Check CTest registration
         run: |
+          python3 -I -c 'from jsonschema import Draft202012Validator'
           ctest --test-dir build --show-only=json-v1 > build/ctest.json
           python3 -I - build/ctest.json <<'PY'
           import json, sys
-          required = {"headless_min_rom", "headless_reload", "make_min_rom", "frontend_smoke", "frame_hashes"}
+          required = {"headless_min_rom", "headless_reload", "make_min_rom", "frontend_smoke", "frame_hashes", "profile_schema"}
           names = {test["name"] for test in json.load(open(sys.argv[1]))["tests"]}
           missing = sorted(required - names)
           if missing:

@@ -1,0 +1,91 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "snes2DHD profile v1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "game_id", "rom_sha256"],
+  "properties": {
+    "schema_version": { "type": "integer", "const": 1 },
+    "game_id": { "$ref": "#/$defs/nonblank" },
+    "rom_sha256": {
+      "type": "array",
+      "minItems": 1,
+      "items": { "$ref": "#/$defs/sha256" }
+    },
+    "scenes": { "type": "array", "items": { "$ref": "#/$defs/scene" } }
+  },
+  "$defs": {
+    "nonblank": { "type": "string", "pattern": "[^ \\t\\r\\n]" },
+    "sha256": { "type": "string", "pattern": "^[0-9a-fA-F]{64}$", "maxLength": 64 },
+    "mode": { "enum": ["stock2d", "flat", "voxel"] },
+    "float32": { "type": "number", "minimum": -3.4028234663852886e38, "maximum": 3.4028234663852886e38 },
+    "nonnegativeFloat32": { "$ref": "#/$defs/float32", "minimum": 0 },
+    "positiveFloat32": {
+      "description": "Positive after rounding to single precision.",
+      "$ref": "#/$defs/float32",
+      "exclusiveMinimum": 7.006492321624085e-46
+    },
+    "angle": { "type": "number", "minimum": -90, "maximum": 90 },
+    "scene": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id"],
+      "dependentRequired": {
+        "wram_addr": ["wram_value"],
+        "wram_value": ["wram_addr"]
+      },
+      "properties": {
+        "id": { "$ref": "#/$defs/nonblank" },
+        "wram_addr": { "type": "integer", "minimum": 0, "maximum": 131071 },
+        "wram_value": { "type": "integer", "minimum": 0, "maximum": 255 },
+        "camera": { "$ref": "#/$defs/camera" },
+        "light": { "$ref": "#/$defs/light" },
+        "layers": { "type": "array", "items": { "$ref": "#/$defs/layer" } },
+        "sprites": { "type": "array", "items": { "$ref": "#/$defs/sprite" } }
+      }
+    },
+    "camera": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "fov_deg": { "type": "number", "minimum": 5, "maximum": 120 },
+        "pitch_deg": { "$ref": "#/$defs/angle" },
+        "distance": { "$ref": "#/$defs/positiveFloat32" }
+      }
+    },
+    "light": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "ambient": { "type": "number", "minimum": 0, "maximum": 1 },
+        "dir_x": { "$ref": "#/$defs/float32" },
+        "dir_y": { "$ref": "#/$defs/float32" },
+        "dir_z": { "$ref": "#/$defs/float32" },
+        "bloom": { "$ref": "#/$defs/nonnegativeFloat32" },
+        "dof": { "$ref": "#/$defs/nonnegativeFloat32" }
+      }
+    },
+    "layer": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["layer"],
+      "properties": {
+        "layer": { "type": "integer", "minimum": 0, "maximum": 3 },
+        "mode": { "$ref": "#/$defs/mode" },
+        "depth": { "$ref": "#/$defs/float32" },
+        "tilt_deg": { "$ref": "#/$defs/angle" }
+      }
+    },
+    "sprite": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["tile_hash"],
+      "properties": {
+        "tile_hash": { "$ref": "#/$defs/sha256" },
+        "mode": { "$ref": "#/$defs/mode" },
+        "depth_bias": { "$ref": "#/$defs/float32" },
+        "height_scale": { "$ref": "#/$defs/positiveFloat32" }
+      }
+    }
+  }
+}

@@ -1,0 +1,85 @@
+import importlib.util
+import json
+from pathlib import Path
+import subprocess
+import sys
+import tempfile
+
+
+ROOT = Path(__file__).resolve().parents[2]
+VALIDATE = ROOT / "tools/profiles/validate.py"
+
+
+def validate(*paths):
+    return subprocess.run([sys.executable, "-I", VALIDATE, *paths],
+                          capture_output=True, text=True, check=False)
+
+
+def main():
+    if importlib.util.find_spec("jsonschema") is None:
+        print("SKIP: install the Python jsonschema package to validate profiles")
+        return 77
+
+    generated = [Path(path) for path in sys.argv[1:]]
+    authored = sorted((ROOT / "profiles").glob("*/profile.json"))
+    profile = json.loads(generated[0].read_text(encoding="utf-8"))
+    synthetic_hash = profile["rom_sha256"][0]
+
+    def with_scene(**fields):
+        return {**profile, "scenes": [{"id": "synthetic", **fields}]}
+
+    valid_scene = with_scene(wram_addr=131071, wram_value=255,
+                             sprites=[{"tile_hash": synthetic_hash.upper(), "mode": "flat"}])
+    invalid_cases = {
+        "wrong-version": ({**profile, "schema_version": 2}, "$.schema_version"),
+        "float-version": ({**profile, "schema_version": 1.0}, "$.schema_version"),
+        "blank-game-id": ({**profile, "game_id": " \t\r\n"}, "$.game_id"),
+        "wrong-rom-hash": ({**profile, "rom_sha256": [synthetic_hash + "\n"]}, "$.rom_sha256[0]"),
+        "selector-no-value": (with_scene(wram_addr=0), "'wram_value' is a dependency"),
+        "selector-no-address": (with_scene(wram_value=0), "'wram_addr' is a dependency"),
+        "selector-address-range": (with_scene(wram_addr=131072, wram_value=0), "$.scenes[0].wram_addr"),
+        "selector-value-range": (with_scene(wram_addr=0, wram_value=256), "$.scenes[0].wram_value"),
+        "scene-no-id": ({**profile, "scenes": [{}]}, "'id' is a required property"),
+        "layer-range": (with_scene(layers=[{"layer": 4}]), "$.scenes[0].layers[0].layer"),
+        "layer-exponent": (json.dumps(with_scene(layers=[{"layer": 0}])).replace('"layer": 0', '"layer": 0e0'),
+                           "$.scenes[0].layers[0].layer"),
+        "unknown-mode": (with_scene(layers=[{"layer": 0, "mode": "Flat"}]), "$.scenes[0].layers[0].mode"),
+        "unknown-key": (with_scene(camera={"fov": 45}), "Additional properties are not allowed"),
+        "camera-range": (with_scene(camera={"fov_deg": 121}), "$.scenes[0].camera.fov_deg"),
+        "camera-distance-rounds-to-zero": (with_scene(camera={"distance": 1e-50}), "$.scenes[0].camera.distance"),
+        "light-float-range": (with_scene(light={"bloom": 1e39}), "$.scenes[0].light.bloom"),
+        "bad-sprite-hash": (with_scene(sprites=[{"tile_hash": "a1"}]), "$.scenes[0].sprites[0].tile_hash"),
+        "duplicate-key": ('{"game_id":"first","game_id":"second"}', "duplicate JSON key"),
+        "nonfinite-number": (with_scene(light={"ambient": float("nan")}), "non-finite JSON number"),
+        "overflowing-number": (json.dumps(with_scene(camera={"distance": 10})).replace('"distance": 10', '"distance": 1e999'),
+                               "JSON number out of finite double range"),
+        "unpaired-surrogate": ({**profile, "game_id": "\ud800"}, "surrogates not allowed"),
+        "oversize": (' ' * (1024 * 1024 + 1), "profile exceeds 1 MiB limit"),
+    }
+
+    with tempfile.TemporaryDirectory() as directory:
+        temp = Path(directory)
+        accepted = temp / "valid-selector-and-sprite.json"
+        accepted.write_text(json.dumps(valid_scene), encoding="utf-8")
+        good_paths = [*generated, *authored, accepted]
+        result = validate(*good_paths)
+        expected = [f"{path}: valid profile v1" for path in good_paths]
+        assert result.returncode == 0 and result.stdout.splitlines() == expected, result
+
+        bad_paths = {}
+        for name, (contents, diagnostic) in invalid_cases.items():
+            path = temp / f"{name}.json"
+            path.write_text(contents if isinstance(contents, str) else json.dumps(contents), encoding="utf-8")
+            bad_paths[path] = diagnostic
+        result = validate(*bad_paths, accepted)
+        assert result.returncode == 1 and result.stdout.splitlines() == [f"{accepted}: valid profile v1"], result
+        failures = result.stderr.splitlines()
+        for path, diagnostic in bad_paths.items():
+            assert any(line.startswith(f"{path}: ") and diagnostic in line for line in failures), (path, result)
+
+    print(f"profile schema: {len(generated)} generated and {len(authored)} authored profiles valid")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

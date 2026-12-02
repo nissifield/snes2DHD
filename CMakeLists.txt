@@ -238,6 +238,11 @@ endif()
 add_test(NAME profile_loader
   COMMAND $<TARGET_FILE:test_profile>
 )
+add_test(NAME profile_schema
+  COMMAND Python3::Interpreter -I ${CMAKE_SOURCE_DIR}/tests/profile/test_profile_schema.py
+          ${CMAKE_BINARY_DIR}/m2-demo.json ${CMAKE_BINARY_DIR}/m2-mode7.json
+)
+set_tests_properties(profile_schema PROPERTIES FIXTURES_REQUIRED "m2_demo;m2_mode7" SKIP_RETURN_CODE 77)
 add_test(NAME scene_builder
   COMMAND $<TARGET_FILE:test_scene_builder>
 )
