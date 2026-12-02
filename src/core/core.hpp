@@ -60,6 +60,11 @@ const Frame& run_frame();
 // FrameState captured for the most recent run_frame() (default empty state when unloaded).
 const FrameState& last_frame_state();
 
+// Completed-frame memory snapshot, independent of HD support; no raster write history.
+// WRAM selectors accept offsets $00000-$1FFFF or $7E0000-$7FFFFF, preserving the selector.
+// Call on the emulation thread after run_frame(), before save_state()/load_state(). Errors leave out unchanged.
+std::string snapshot_frame_state(FrameState& out, std::span<const std::uint32_t> wram = {});
+
 // Interleaved stereo 16-bit PCM samples (AudioSampleRate Hz) emitted during the last run_frame().
 std::span<const std::int16_t> audio_samples();
 

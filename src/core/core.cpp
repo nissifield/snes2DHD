@@ -68,6 +68,7 @@ struct HeadlessPlatform : ares::Platform {
   std::size_t expected_state_size = 0;
   TapAdapter tap;
   std::uint64_t frame_index = 0;
+  bool snapshot_ready = false;
   std::string rom_sha256;
   HdFrame hd_frame;
   bool hd_enabled = false, hd_has_scene = false, hd_unsupported = false, hd_saw_blank = false;
@@ -629,6 +630,7 @@ std::string_view loaded_rom_sha256() {
 
 const Frame& run_frame() {
   std::unique_lock lock(instance->mutex);
+  instance->snapshot_ready = false;
   instance->frame_ready = false;
   instance->audio_samples.clear();
   auto& capture = ares::SuperFamicom::ppuPerformanceImpl.layerCapture;
@@ -652,12 +654,64 @@ const Frame& run_frame() {
                               static_cast<std::uint16_t>(instance->frame.height));
   }
   ++instance->frame_index;
+  instance->snapshot_ready = true;
   return instance->frame;
 }
 
 const FrameState& last_frame_state() {
   static const FrameState empty{};
   return instance ? instance->tap.finish_frame() : empty;
+}
+
+std::string snapshot_frame_state(FrameState& out, std::span<const std::uint32_t> wram) {
+  if(!instance || !instance->snapshot_ready) return "snapshot requires a completed run_frame()";
+  for(const auto addr : wram) {
+    if(addr >= 0x20000u && (addr < 0x7e0000u || addr > 0x7fffffu)) return "invalid WRAM selector";
+  }
+
+  TapAdapter tap;
+  tap.begin_frame(instance->frame_index - 1, static_cast<std::uint16_t>(instance->frame.width),
+                  static_cast<std::uint16_t>(instance->frame.height));
+  const auto& ppu = ares::SuperFamicom::ppuPerformanceImpl;
+  auto reg = [&](std::uint16_t addr, unsigned value) { tap.record_reg_write(0, addr, static_cast<std::uint8_t>(value)); };
+  auto reg16 = [&](std::uint16_t addr, unsigned value) { reg(addr, value); reg(addr, value >> 8); };
+  reg(0x2100, ppu.io.displayBrightness | (ppu.io.displayDisable << 7));
+  reg(0x2101, (ppu.obj.io.tiledataAddress >> 13) | (ppu.obj.io.nameselect << 3) | (ppu.obj.io.baseSize << 5));
+  reg(0x2105, ppu.io.bgMode | (ppu.io.bgPriority << 3) | (ppu.bg1.io.tileSize << 4)
+              | (ppu.bg2.io.tileSize << 5) | (ppu.bg3.io.tileSize << 6) | (ppu.bg4.io.tileSize << 7));
+  if(ppu.io.bgMode == 7) {
+    // These shared ports represent Mode 7 offsets, not both interpretations of the BG1 latch.
+    reg16(0x210d, ppu.mode7.hoffset);
+    reg16(0x210e, ppu.mode7.voffset);
+    reg(0x211a, (ppu.mode7.repeat << 6) | (ppu.mode7.vflip << 1) | ppu.mode7.hflip);
+    reg16(0x211b, ppu.mode7.a);
+    reg16(0x211c, ppu.mode7.b);
+    reg16(0x211d, ppu.mode7.c);
+    reg16(0x211e, ppu.mode7.d);
+    reg16(0x211f, ppu.mode7.hcenter);
+    reg16(0x2120, ppu.mode7.vcenter);
+  }
+  reg(0x212c, ppu.bg1.io.aboveEnable | (ppu.bg2.io.aboveEnable << 1) | (ppu.bg3.io.aboveEnable << 2)
+              | (ppu.bg4.io.aboveEnable << 3) | (ppu.obj.io.aboveEnable << 4));
+  reg(0x212d, ppu.bg1.io.belowEnable | (ppu.bg2.io.belowEnable << 1) | (ppu.bg3.io.belowEnable << 2)
+              | (ppu.bg4.io.belowEnable << 3) | (ppu.obj.io.belowEnable << 4));
+  reg(0x2133, ppu.io.interlace | (ppu.obj.io.interlace << 1) | (ppu.io.overscan << 2)
+              | (ppu.io.pseudoHires << 3) | (ppu.io.extbg << 6));
+  for(unsigned addr = 0; addr < 65536; ++addr) {
+    tap.record_mem_write(0, MemorySpace::Vram, addr, static_cast<std::uint8_t>(ppu.vram.data[addr / 2] >> ((addr & 1) * 8)));
+  }
+  // OAM::read only decodes its packed object storage; it does not use the PPU memory ports.
+  auto& oam = ares::SuperFamicom::ppuPerformanceImpl.obj.oam;
+  for(unsigned addr = 0; addr < 544; ++addr) tap.record_mem_write(0, MemorySpace::Oam, addr, oam.read(addr));
+  for(unsigned addr = 0; addr < 512; ++addr) {
+    tap.record_mem_write(0, MemorySpace::Cgram, addr, static_cast<std::uint8_t>(ppu.dac.cgram[addr / 2] >> ((addr & 1) * 8)));
+  }
+  for(const auto addr : wram) {
+    const auto offset = addr >= 0x7e0000u ? addr - 0x7e0000u : addr;
+    tap.record_mem_write(0, MemorySpace::Wram, addr, ares::SuperFamicom::cpu.wram[offset]);
+  }
+  out = tap.finish_frame();
+  return {};
 }
 
 std::span<const std::int16_t> audio_samples() {
@@ -667,6 +721,7 @@ std::span<const std::int16_t> audio_samples() {
 
 std::vector<std::uint8_t> save_state() {
   if(!root || !instance) return {};
+  instance->snapshot_ready = false;
   auto serialized = root->serialize(true);
   if(!serialized.data() || serialized.size() == 0) return {};
   instance->expected_state_size = serialized.size();
@@ -675,6 +730,7 @@ std::vector<std::uint8_t> save_state() {
 
 std::string load_state(std::span<const std::uint8_t> data) {
   if(!root || !instance) return "cannot load state: no ROM loaded";
+  instance->snapshot_ready = false;
   if(data.size() < StateHeaderSize) return "invalid save state: empty or truncated header";
 
   // Validate header fields and exact byte length before calling ares's unserializer,

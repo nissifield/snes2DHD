@@ -5,6 +5,7 @@
 #include <nall/hash/sha256.hpp>
 
 #include <array>
+#include <chrono>
 #include <cstddef>
 #include <cstdint>
 #include <filesystem>
@@ -82,27 +83,45 @@ std::string write_frame_state_dump(const std::string& path, const FrameState& fr
 
   const std::vector<std::uint8_t> bytes = snes2dhd::serialize_frame_state(frame);
   const std::filesystem::path target(path);
-  const std::filesystem::path tmp(path + ".tmp");
+  std::filesystem::path staging;
+  std::error_code ec;
+  const auto timestamp = std::chrono::steady_clock::now().time_since_epoch().count();
+  for(unsigned attempt = 0; attempt < 128; ++attempt) {
+    const auto candidate = target.parent_path() / (".s2fs-tmp-" + std::to_string(timestamp) + "-" + std::to_string(attempt));
+    if(std::filesystem::create_directory(candidate, ec)) {
+      staging = candidate;
+      break;
+    }
+    if(ec && ec != std::errc::file_exists) return "cannot create temporary FrameState directory: " + ec.message();
+    ec.clear();
+  }
+  if(staging.empty()) return "cannot create temporary FrameState directory: all names in use";
+  const auto tmp = staging / "dump";
+  auto cleanup = [&] {
+    std::error_code ignored;
+    std::filesystem::remove(tmp, ignored);
+    std::filesystem::remove(staging, ignored);
+  };
 
   {
     std::ofstream out(tmp, std::ios::binary | std::ios::trunc);
-    if(!out) return "cannot open temporary FrameState dump file: " + tmp.string();
+    if(!out) {
+      cleanup();
+      return "cannot open temporary FrameState dump file: " + tmp.string();
+    }
     if(!bytes.empty()) {
       out.write(reinterpret_cast<const char*>(bytes.data()), static_cast<std::streamsize>(bytes.size()));
     }
-    out.flush();
+    out.close();
     if(!out) {
-      std::error_code ec;
-      std::filesystem::remove(tmp, ec);
+      cleanup();
       return "failed to write FrameState dump file: " + tmp.string();
     }
   }
 
-  std::error_code ec;
   std::filesystem::rename(tmp, target, ec);
+  cleanup();
   if(ec) {
-    std::error_code rm_ec;
-    std::filesystem::remove(tmp, rm_ec);
     return "failed to replace FrameState dump file " + path + ": " + ec.message();
   }
   return {};

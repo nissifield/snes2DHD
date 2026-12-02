@@ -2,9 +2,13 @@
 // header stripping, and per-frame audio capture regression using synthetic ROMs.
 
 #include <core/core.hpp>
+#include <core/hd_frame.hpp>
+#include <core/tap_adapter.hpp>
 
+#include <algorithm>
 #include <cstdint>
 #include <cstdio>
+#include <cstring>
 #include <filesystem>
 #include <fstream>
 #include <span>
@@ -231,15 +235,150 @@ auto run_rom(const char* label, const std::string& path, int frames) -> RunResul
   return result;
 }
 
+auto check_snapshot(const std::filesystem::path& directory) -> void {
+  using namespace snes2dhd;
+  FrameState sentinel;
+  sentinel.frame_index = 999;
+  FrameState snapshot = sentinel;
+  if(snapshot_frame_state(snapshot).empty() || snapshot != sentinel) fail("snapshot while unloaded changed output");
+  auto rom = make_lorom(0x001f, 0x01, true, false);
+  auto code = make_constant_colour_code(0x001f);
+  code.resize(code.size() - 2);
+  auto store = [&](std::uint16_t addr, std::uint8_t value) {
+    code.insert(code.end(), {0xa9, value, 0x8d, static_cast<std::uint8_t>(addr), static_cast<std::uint8_t>(addr >> 8)});
+  };
+  store(0x2100, 0x80);
+  store(0x2115, 0x80);
+  store(0x2116, 0);
+  store(0x2117, 0);
+  store(0x2118, 0x12);
+  store(0x2119, 0x34);
+  store(0x2102, 0);
+  store(0x2103, 0);
+  for(const auto value : {7, 9, 11, 0x32}) store(0x2104, value);
+  store(0x0000, 0x5a);
+  store(0x2133, 8);  // Pseudo-hires deliberately selects HD fallback.
+  store(0x2100, 0x0f);
+  code.insert(code.end(), {0x80, 0xfe});
+  std::copy(code.begin(), code.end(), rom.begin());
+  finalize_header(rom, 0x7fc0, "SYNTH SNAPSHOT TEST  ", 0x20, 0x05, 0x01);
+  const auto path = write_rom(directory / "snapshot.sfc", rom);
+  if(const auto message = load(path); !message.empty()) {
+    fail(message);
+    return;
+  }
+  if(snapshot_frame_state(snapshot).empty() || snapshot != sentinel) fail("snapshot before first frame changed output");
+  for(int n = 0; n < 3; ++n) (void)run_frame();
+  const auto stock = run_frame();
+  const std::uint32_t selectors[] = {0, 0x7e0000, 0x1ffff, 0x7fffff};
+  const auto hd_state = last_frame_state();
+  if(const auto message = snapshot_frame_state(snapshot, selectors); !message.empty()) {
+    fail(message);
+    unload();
+    return;
+  }
+  if(hd_state != last_frame_state()) fail("snapshot changed HD tap state");
+  if(snapshot.frame_index != 3 || snapshot.width != stock.width || snapshot.height != stock.height
+      || snapshot.mem_writes.size() != 65536 + 544 + 512 + 4) fail("snapshot header or memory size");
+  std::size_t counts[4] = {};
+  std::vector<std::uint8_t> memory[4];
+  for(const auto& write : snapshot.mem_writes) {
+    const auto space = static_cast<unsigned>(write.space);
+    if(space >= 4) {
+      fail("snapshot invalid memory space");
+      unload();
+      return;
+    }
+    if(write.scanline != 0 || (space < 3 && write.addr != counts[space])) fail("snapshot memory ordering");
+    ++counts[space];
+    memory[space].push_back(write.value);
+  }
+  if(counts[0] != 65536 || counts[1] != 544 || counts[2] != 512 || counts[3] != 4) {
+    fail("snapshot memory space sizes");
+    unload();
+    return;
+  }
+  if(memory[0][0] != 0x12 || memory[0][1] != 0x34 || memory[1][0] != 7 || memory[1][1] != 9
+      || memory[1][2] != 11 || memory[1][3] != 0x32 || memory[2][0] != 0x1f || memory[2][1] != 0
+      || memory[3][0] != 0x5a || memory[3][1] != 0x5a || memory[3][2] != memory[3][3]) fail("snapshot memory values");
+  FrameState repeat;
+  if(!snapshot_frame_state(repeat, selectors).empty() || serialize_frame_state(repeat) != serialize_frame_state(snapshot))
+    fail("snapshot is not byte repeatable");
+  if(snapshot.reg_writes != std::vector<RegWrite>{{0, 0x00, 0x0f}, {0, 0x01, 0}, {0, 0x05, 0},
+                                                {0, 0x2c, 0}, {0, 0x2d, 0}, {0, 0x33, 8}})
+    fail("snapshot decoded register inventory");
+  const std::uint32_t invalid[] = {0x20000};
+  if(snapshot_frame_state(repeat, invalid).empty() || repeat != snapshot) fail("invalid WRAM selector changed output");
+  const std::uint32_t invalid_bank[] = {0x800000};
+  if(snapshot_frame_state(repeat, invalid_bank).empty() || repeat != snapshot) fail("invalid WRAM bank changed output");
+
+  set_hd_frame_capture(true);
+  const auto captured_stock = run_frame();
+  if(last_hd_frame().valid || !snapshot_frame_state(repeat).empty() || captured_stock.pixels != stock.pixels)
+    fail("snapshot of unsupported HD frame changed stock output or failed");
+  const auto empty_hd_state = last_frame_state();
+  if(!snapshot_frame_state(repeat).empty() || last_frame_state() != empty_hd_state) fail("snapshot mutated HD tap");
+  set_hd_frame_capture(false);
+  const auto saved = save_state();
+  const auto previous = repeat;
+  if(saved.empty() || snapshot_frame_state(repeat).empty() || repeat != previous) fail("save synchronization left stale snapshot ready");
+  (void)run_frame();
+  if(!snapshot_frame_state(repeat).empty()) fail("frame did not restore snapshot readiness");
+  const auto before_restore = repeat;
+  if(!load_state(saved).empty() || snapshot_frame_state(repeat).empty() || repeat != before_restore)
+    fail("restore left stale snapshot ready or changed output");
+  (void)run_frame();
+  if(!snapshot_frame_state(repeat).empty()) fail("post-restore snapshot unavailable");
+  if(load_state({}).empty() || snapshot_frame_state(repeat).empty()) fail("failed load left snapshot ready");
+  unload();
+  const auto before_unload = repeat;
+  if(snapshot_frame_state(repeat).empty() || repeat != before_unload) fail("unload left snapshot ready");
+}
+
+auto make_state_fixture(const char* rom, const char* output) -> int {
+  using namespace snes2dhd;
+  if(const auto message = load(rom); !message.empty()) {
+    fail(message);
+    return 1;
+  }
+  for(int n = 0; n < 30; ++n) (void)run_frame();
+  const auto bytes = save_state();
+  std::ofstream file(output, std::ios::binary | std::ios::trunc);
+  if(!bytes.empty()) file.write(reinterpret_cast<const char*>(bytes.data()), static_cast<std::streamsize>(bytes.size()));
+  file.close();
+  if(bytes.empty() || !file) {
+    fail("cannot write synthetic state fixture");
+    unload();
+    return 1;
+  }
+  for(int n = 0; n < 4; ++n) (void)run_frame();
+  FrameState frame;
+  const std::uint32_t selector[] = {0};
+  if(const auto message = snapshot_frame_state(frame, selector); !message.empty()) {
+    fail(message);
+    unload();
+    return 1;
+  }
+  std::printf("state_fixture: resumed_wram=%u\n", static_cast<unsigned>(frame.mem_writes.back().value));
+  unload();
+  return 0;
+}
+
 }  // namespace
 
-auto main() -> int {
+auto main(int argc, char** argv) -> int {
+  if(argc == 4 && std::strcmp(argv[1], "--state-fixture") == 0) return make_state_fixture(argv[2], argv[3]);
+  if(argc != 1) {
+    fail("usage: test_cartridge [--state-fixture ROM OUT]");
+    return 2;
+  }
   if(snes2dhd::region() != snes2dhd::Region::NTSC || snes2dhd::mapping() != snes2dhd::Mapping::LoROM) {
     fail("initial unloaded region/mapping defaults unexpected");
   }
   if(!snes2dhd::audio_samples().empty()) fail("initial audio_samples not empty");
 
   TempDir tmp("snes2dhd-test-cartridge");
+  check_snapshot(tmp.path);
 
   // 1. LoROM NTSC + 512-byte SMC copier header equivalence.
   const auto lorom_path = write_rom(tmp.path / "lorom.sfc", make_lorom(0x001f, 0x01, true, false));
