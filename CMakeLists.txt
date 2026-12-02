@@ -142,6 +142,12 @@ target_link_libraries(test_post_fx PRIVATE snes2dhd_renderer)
 add_executable(test_voxel_mesh tests/renderer/test_voxel_mesh.cpp)
 target_link_libraries(test_voxel_mesh PRIVATE snes2dhd_renderer)
 
+find_package(X11 QUIET)
+if(X11_FOUND)
+  add_executable(test_gpu_shadow_receivers tests/frontend/test_gpu_shadow_receivers.cpp src/frontend/hd_preview.cpp)
+  target_link_libraries(test_gpu_shadow_receivers PRIVATE snes2dhd_renderer SDL3::SDL3 X11::X11)
+endif()
+
 enable_testing()
 find_package(Python3 COMPONENTS Interpreter REQUIRED)
 add_test(NAME headless_min_rom
@@ -208,6 +214,26 @@ set_tests_properties(hd_frame PROPERTIES FIXTURES_REQUIRED "m2_demo;m2_mode7;m2_
 add_test(NAME hd_preview
   COMMAND $<TARGET_FILE:test_hd_preview>
 )
+if(X11_FOUND)
+  find_program(XVFB_RUN xvfb-run)
+  find_program(XVFB_SERVER Xvfb)
+  find_program(XAUTH xauth)
+  if(XVFB_RUN AND XVFB_SERVER AND XAUTH)
+    add_test(NAME gpu_shadow_receivers
+      COMMAND ${XVFB_RUN} -a ${CMAKE_COMMAND} -E env SDL_VIDEO_DRIVER=x11 SDL_AUDIO_DRIVER=dummy
+              $<TARGET_FILE:test_gpu_shadow_receivers>
+    )
+  else()
+    add_test(NAME gpu_shadow_receivers
+      COMMAND ${CMAKE_COMMAND} -E env SDL_VIDEO_DRIVER=x11 SDL_AUDIO_DRIVER=dummy
+              $<TARGET_FILE:test_gpu_shadow_receivers>
+    )
+  endif()
+  set_tests_properties(gpu_shadow_receivers PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 60)
+else()
+  add_test(NAME gpu_shadow_receivers COMMAND ${CMAKE_COMMAND} -E echo "SKIP missing X11 development files")
+  set_tests_properties(gpu_shadow_receivers PROPERTIES SKIP_REGULAR_EXPRESSION "SKIP missing X11")
+endif()
 add_test(NAME profile_loader
   COMMAND $<TARGET_FILE:test_profile>
 )

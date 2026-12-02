@@ -36,7 +36,7 @@ auto shader(SDL_GPUDevice* device, std::span<const std::uint32_t> code, SDL_GPUS
 }
 
 auto pipeline(SDL_GPUDevice* device, SDL_GPUTextureFormat swapchain_format,
-              bool scene, bool shadow = false) -> SDL_GPUGraphicsPipeline* {
+              bool scene, SDL_GPUTextureFormat stencil_format, bool shadow = false) -> SDL_GPUGraphicsPipeline* {
   SDL_GPUShader* vert = scene ? shader(device, shaders::SceneVertex, SDL_GPU_SHADERSTAGE_VERTEX, 0, 1)
                              : shader(device, shaders::PostVertex, SDL_GPU_SHADERSTAGE_VERTEX, 0, 0);
   if(!vert) return nullptr;
@@ -80,6 +80,19 @@ auto pipeline(SDL_GPUDevice* device, SDL_GPUTextureFormat swapchain_format,
   info.multisample_state.sample_count = SDL_GPU_SAMPLECOUNT_1;
   info.target_info.color_target_descriptions = targets;
   info.target_info.num_color_targets = scene ? 2 : 1;
+  if(scene) {
+    info.target_info.depth_stencil_format = stencil_format;
+    info.target_info.has_depth_stencil_target = true;
+    auto& stencil = info.depth_stencil_state;
+    stencil.enable_stencil_test = true;
+    stencil.compare_mask = 1;
+    stencil.write_mask = shadow ? 0 : 1;
+    stencil.front_stencil_state.compare_op = shadow ? SDL_GPU_COMPAREOP_EQUAL : SDL_GPU_COMPAREOP_ALWAYS;
+    stencil.front_stencil_state.fail_op = SDL_GPU_STENCILOP_KEEP;
+    stencil.front_stencil_state.depth_fail_op = SDL_GPU_STENCILOP_KEEP;
+    stencil.front_stencil_state.pass_op = shadow ? SDL_GPU_STENCILOP_KEEP : SDL_GPU_STENCILOP_REPLACE;
+    stencil.back_stencil_state = stencil.front_stencil_state;
+  }
   auto* result = SDL_CreateGPUGraphicsPipeline(device, &info);
   SDL_ReleaseGPUShader(device, frag);
   SDL_ReleaseGPUShader(device, vert);
@@ -140,6 +153,8 @@ struct GpuPresenter::State {
   Uint32 upload_capacity = 0;
   SDL_GPUTexture* scene_color = nullptr;
   SDL_GPUTexture* scene_depth = nullptr;
+  SDL_GPUTexture* scene_stencil = nullptr;
+  SDL_GPUTextureFormat stencil_format = SDL_GPU_TEXTUREFORMAT_INVALID;
   Uint32 target_width = 0;
   Uint32 target_height = 0;
   std::vector<Image> images;
@@ -150,6 +165,7 @@ struct GpuPresenter::State {
     for(const auto& image : images) SDL_ReleaseGPUTexture(device, image.texture);
     SDL_ReleaseGPUTexture(device, scene_color);
     SDL_ReleaseGPUTexture(device, scene_depth);
+    SDL_ReleaseGPUTexture(device, scene_stencil);
     SDL_ReleaseGPUBuffer(device, vertex_buffer);
     SDL_ReleaseGPUBuffer(device, index_buffer);
     SDL_ReleaseGPUTransferBuffer(device, upload);
@@ -200,10 +216,18 @@ struct GpuPresenter::State {
       SDL_ReleaseGPUTexture(device, color);
       return false;
     }
+    auto* stencil = make_texture(device, stencil_format, SDL_GPU_TEXTUREUSAGE_DEPTH_STENCIL_TARGET, width, height);
+    if(!stencil) {
+      SDL_ReleaseGPUTexture(device, color);
+      SDL_ReleaseGPUTexture(device, depth);
+      return false;
+    }
     SDL_ReleaseGPUTexture(device, scene_color);
     SDL_ReleaseGPUTexture(device, scene_depth);
+    SDL_ReleaseGPUTexture(device, scene_stencil);
     scene_color = color;
     scene_depth = depth;
+    scene_stencil = stencil;
     target_width = width;
     target_height = height;
     return true;
@@ -228,11 +252,14 @@ bool GpuPresenter::init(SDL_Window* window) {
   if(SDL_WindowSupportsGPUPresentMode(state->device, window, SDL_GPU_PRESENTMODE_IMMEDIATE))
     (void)SDL_SetGPUSwapchainParameters(state->device, window, SDL_GPU_SWAPCHAINCOMPOSITION_SDR, SDL_GPU_PRESENTMODE_IMMEDIATE);
   const auto format = SDL_GetGPUSwapchainTextureFormat(state->device, window);
-  state->scene_pipeline = pipeline(state->device, format, true);
+  state->stencil_format = SDL_GPUTextureSupportsFormat(state->device, SDL_GPU_TEXTUREFORMAT_D24_UNORM_S8_UINT,
+      SDL_GPU_TEXTURETYPE_2D, SDL_GPU_TEXTUREUSAGE_DEPTH_STENCIL_TARGET)
+      ? SDL_GPU_TEXTUREFORMAT_D24_UNORM_S8_UINT : SDL_GPU_TEXTUREFORMAT_D32_FLOAT_S8_UINT;
+  state->scene_pipeline = pipeline(state->device, format, true, state->stencil_format);
   if(!state->scene_pipeline) return fail("create scene pipeline");
-  state->shadow_pipeline = pipeline(state->device, format, true, true);
+  state->shadow_pipeline = pipeline(state->device, format, true, state->stencil_format, true);
   if(!state->shadow_pipeline) return fail("create shadow pipeline");
-  state->post_pipeline = pipeline(state->device, format, false);
+  state->post_pipeline = pipeline(state->device, format, false, state->stencil_format);
   if(!state->post_pipeline) return fail("create post-processing pipeline");
 
   SDL_GPUSamplerCreateInfo sampler{};
@@ -317,7 +344,14 @@ bool GpuPresenter::present(std::span<const PreviewTexture> textures, std::span<c
   SDL_EndGPUCopyPass(copy);
 
   const std::array scene_targets{target(s.scene_color, true), target(s.scene_depth, true)};
-  auto* pass = SDL_BeginGPURenderPass(cmd, scene_targets.data(), static_cast<Uint32>(scene_targets.size()), nullptr);
+  SDL_GPUDepthStencilTargetInfo stencil_target{};
+  stencil_target.texture = s.scene_stencil;
+  stencil_target.load_op = SDL_GPU_LOADOP_DONT_CARE;
+  stencil_target.store_op = SDL_GPU_STOREOP_DONT_CARE;
+  stencil_target.stencil_load_op = SDL_GPU_LOADOP_CLEAR;
+  stencil_target.stencil_store_op = SDL_GPU_STOREOP_DONT_CARE;
+  stencil_target.cycle = true;
+  auto* pass = SDL_BeginGPURenderPass(cmd, scene_targets.data(), static_cast<Uint32>(scene_targets.size()), &stencil_target);
   if(!pass) return cancel("begin GPU scene pass");
   auto* active_pipeline = s.scene_pipeline;
   SDL_BindGPUGraphicsPipeline(pass, active_pipeline);
@@ -343,6 +377,8 @@ bool GpuPresenter::present(std::span<const PreviewTexture> textures, std::span<c
       active_pipeline = next;
       SDL_BindGPUGraphicsPipeline(pass, active_pipeline);
     }
+    // Track the visible painter surface without letting transparent or foreign-tag texels block shadows.
+    SDL_SetGPUStencilReference(pass, hd && !draw.shadow && draw.sprite_tag != 0 ? 1 : 0);
     const SDL_GPUBufferBinding vertex_binding{s.vertex_buffer, static_cast<Uint32>(i * quad_bytes)};
     SDL_BindGPUVertexBuffers(pass, 0, &vertex_binding, 1);
     const SDL_GPUTextureSamplerBinding image{s.images[draw.texture].texture, s.sampler};

@@ -54,4 +54,4 @@ The HD path targets progressive frames with standard main-screen layers and a ma
 
 Any visible background marked `stock2d`, including an enabled background omitted from the profile, selects stock 2D for the whole frame. The shared HD camera and effects cannot yet preserve stock backgrounds independently. This also applies to Mode 7 and mixed flat/stock scenes. Hidden or fully transparent stock backgrounds allow supported HD output. Flat Mode 7 ground projection remains supported.
 
-The preview sorts full layers by profile depth and uses offset sprite shadows. It has been tested with Vulkan software rendering. The roadmap's 1080p at 60 fps target still needs a mid-range hardware GPU test.
+The preview sorts full layers by profile depth and uses offset sprite shadows. Shadows darken exposed backgrounds and leave visible sprite pixels unchanged. It has been tested with Vulkan software rendering. The roadmap's 1080p at 60 fps target still needs a mid-range hardware GPU test.
