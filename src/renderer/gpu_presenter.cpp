@@ -35,12 +35,13 @@ auto shader(SDL_GPUDevice* device, std::span<const std::uint32_t> code, SDL_GPUS
   return SDL_CreateGPUShader(device, &info);
 }
 
-enum class PipelineKind { Scene, Shadow, Post, Overlay };
+enum class PipelineKind { Scene, SceneAdd, SceneSub, Shadow, Post, Overlay };
 
 auto pipeline(SDL_GPUDevice* device, SDL_GPUTextureFormat swapchain_format,
               PipelineKind kind, SDL_GPUTextureFormat stencil_format) -> SDL_GPUGraphicsPipeline* {
   const bool uses_scene_shaders = kind != PipelineKind::Post;
-  const bool is_scene_pass = kind == PipelineKind::Scene || kind == PipelineKind::Shadow;
+  const bool is_scene_pass = kind == PipelineKind::Scene || kind == PipelineKind::SceneAdd
+      || kind == PipelineKind::SceneSub || kind == PipelineKind::Shadow;
   const bool shadow = kind == PipelineKind::Shadow;
   SDL_GPUShader* vert = uses_scene_shaders ? shader(device, shaders::SceneVertex, SDL_GPU_SHADERSTAGE_VERTEX, 0, 1)
                                            : shader(device, shaders::PostVertex, SDL_GPU_SHADERSTAGE_VERTEX, 0, 0);
@@ -64,9 +65,15 @@ auto pipeline(SDL_GPUDevice* device, SDL_GPUTextureFormat swapchain_format,
   targets[1].blend_state.enable_color_write_mask = shadow;
   if(uses_scene_shaders) {
     auto& blend = targets[0].blend_state;
-    blend.src_color_blendfactor = SDL_GPU_BLENDFACTOR_SRC_ALPHA;
-    blend.dst_color_blendfactor = SDL_GPU_BLENDFACTOR_ONE_MINUS_SRC_ALPHA;
-    blend.color_blend_op = SDL_GPU_BLENDOP_ADD;
+    if(kind == PipelineKind::SceneAdd || kind == PipelineKind::SceneSub) {
+      blend.src_color_blendfactor = SDL_GPU_BLENDFACTOR_CONSTANT_COLOR;
+      blend.dst_color_blendfactor = SDL_GPU_BLENDFACTOR_CONSTANT_COLOR;
+      blend.color_blend_op = kind == PipelineKind::SceneAdd ? SDL_GPU_BLENDOP_ADD : SDL_GPU_BLENDOP_REVERSE_SUBTRACT;
+    } else {
+      blend.src_color_blendfactor = SDL_GPU_BLENDFACTOR_SRC_ALPHA;
+      blend.dst_color_blendfactor = SDL_GPU_BLENDFACTOR_ONE_MINUS_SRC_ALPHA;
+      blend.color_blend_op = SDL_GPU_BLENDOP_ADD;
+    }
     blend.src_alpha_blendfactor = SDL_GPU_BLENDFACTOR_ONE;
     blend.dst_alpha_blendfactor = SDL_GPU_BLENDFACTOR_ONE_MINUS_SRC_ALPHA;
     blend.alpha_blend_op = SDL_GPU_BLENDOP_ADD;
@@ -148,6 +155,8 @@ struct GpuPresenter::State {
   SDL_Window* window = nullptr;
   SDL_GPUDevice* device = nullptr;
   SDL_GPUGraphicsPipeline* scene_pipeline = nullptr;
+  SDL_GPUGraphicsPipeline* scene_add_pipeline = nullptr;
+  SDL_GPUGraphicsPipeline* scene_sub_pipeline = nullptr;
   SDL_GPUGraphicsPipeline* shadow_pipeline = nullptr;
   SDL_GPUGraphicsPipeline* post_pipeline = nullptr;
   SDL_GPUGraphicsPipeline* overlay_pipeline = nullptr;
@@ -179,6 +188,8 @@ struct GpuPresenter::State {
     SDL_ReleaseGPUGraphicsPipeline(device, overlay_pipeline);
     SDL_ReleaseGPUGraphicsPipeline(device, post_pipeline);
     SDL_ReleaseGPUGraphicsPipeline(device, shadow_pipeline);
+    SDL_ReleaseGPUGraphicsPipeline(device, scene_sub_pipeline);
+    SDL_ReleaseGPUGraphicsPipeline(device, scene_add_pipeline);
     SDL_ReleaseGPUGraphicsPipeline(device, scene_pipeline);
     SDL_DestroyGPUDevice(device);
   }
@@ -264,6 +275,10 @@ bool GpuPresenter::init(SDL_Window* window) {
       ? SDL_GPU_TEXTUREFORMAT_D24_UNORM_S8_UINT : SDL_GPU_TEXTUREFORMAT_D32_FLOAT_S8_UINT;
   state->scene_pipeline = pipeline(state->device, format, PipelineKind::Scene, state->stencil_format);
   if(!state->scene_pipeline) return fail("create scene pipeline");
+  state->scene_add_pipeline = pipeline(state->device, format, PipelineKind::SceneAdd, state->stencil_format);
+  if(!state->scene_add_pipeline) return fail("create additive scene pipeline");
+  state->scene_sub_pipeline = pipeline(state->device, format, PipelineKind::SceneSub, state->stencil_format);
+  if(!state->scene_sub_pipeline) return fail("create subtractive scene pipeline");
   state->shadow_pipeline = pipeline(state->device, format, PipelineKind::Shadow, state->stencil_format);
   if(!state->shadow_pipeline) return fail("create shadow pipeline");
   state->post_pipeline = pipeline(state->device, format, PipelineKind::Post, state->stencil_format);
@@ -379,13 +394,30 @@ bool GpuPresenter::present(std::span<const PreviewTexture> textures, std::span<c
     for(auto& component : direction) component /= max_component;
   }
   const float ambient = bounded(lighting.ambient, 1.0f, 1.0f);
+  float active_blend_scale = -1.0f;
   for(std::size_t i = 0; i < draws.size(); ++i) {
     const auto& draw = draws[i];
     if(draw.overlay) continue;
-    auto* next = hd && draw.shadow ? s.shadow_pipeline : s.scene_pipeline;
+    auto* next = s.scene_pipeline;
+    if(hd) {
+      if(draw.shadow) {
+        next = s.shadow_pipeline;
+      } else if(draw.blend == PreviewBlend::Add || draw.blend == PreviewBlend::AddHalf) {
+        next = s.scene_add_pipeline;
+      } else if(draw.blend == PreviewBlend::Sub || draw.blend == PreviewBlend::SubHalf) {
+        next = s.scene_sub_pipeline;
+      }
+    }
     if(next != active_pipeline) {
       active_pipeline = next;
       SDL_BindGPUGraphicsPipeline(pass, active_pipeline);
+    }
+    if(next == s.scene_add_pipeline || next == s.scene_sub_pipeline) {
+      const float scale = (draw.blend == PreviewBlend::AddHalf || draw.blend == PreviewBlend::SubHalf) ? 0.5f : 1.0f;
+      if(scale != active_blend_scale) {
+        active_blend_scale = scale;
+        SDL_SetGPUBlendConstants(pass, {scale, scale, scale, 1.0f});
+      }
     }
     // Mark sprites and non-receiver layers in stencil so shadows only darken designated ground receivers.
     SDL_SetGPUStencilReference(pass, hd && !draw.shadow && (draw.sprite_tag != 0 || !draw.shadow_receiver) ? 1 : 0);

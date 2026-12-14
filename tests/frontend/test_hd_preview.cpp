@@ -267,6 +267,76 @@ int check_mode7_hdma_override() {
   return 0;
 }
 
+int check_color_math() {
+  using namespace snes2dhd;
+  constexpr unsigned size = 32;
+  FrameState state;
+  state.width = state.height = size;
+  state.reg_writes = {{0, 0x05, 0}, {0, 0x2c, 0x0f}};
+  state.mem_writes = {{0, MemorySpace::Oam, 0, 8}, {0, MemorySpace::Oam, 1, 8}, {0, MemorySpace::Oam, 2, 1}};
+
+  HdFrame frame;
+  frame.valid = true;
+  frame.color_math_used = true;
+  frame.layer_blend = {HdBlendMode::Add, HdBlendMode::AddHalf, HdBlendMode::Sub, HdBlendMode::SubHalf, HdBlendMode::Sub};
+  frame.width = frame.height = size;
+  frame.backdrop.resize(size * size, 0xff102030u);
+  for(unsigned layer = 0; layer < 4; ++layer)
+    frame.backgrounds[layer].resize(size * size, 0xff203040u + layer);
+  frame.sprites.resize(size * size);
+  for(unsigned y = 8; y < 16; ++y)
+    std::fill_n(frame.sprites.begin() + y * size + 8, 8, (1u << 24) | 0x00ff0000u);
+  frame.priorities = {1, 2, 3, 4, 5};
+
+  profile::Profile profile;
+  auto& rule = profile.scenes.emplace_back();
+  rule.id = "crysta";
+  rule.layers = {
+    {0, profile::RenderMode::Flat, 0.5f, 0.0f},
+    {1, profile::RenderMode::Flat, 0.25f, 0.0f},
+    {2, profile::RenderMode::Stock2D, 0.0f, 0.0f, true},
+    {3, profile::RenderMode::Flat, -0.25f, 0.0f},
+  };
+
+  // Default (allow_color_math == false): falls back to stock 2D.
+  const auto fallback = detail::make_hd_preview(frame, scene::build_scene(state, profile), 1.0f);
+  if(!fallback.draws.empty() || !fallback.textures.empty())
+    return fail("color_math_used without allow_color_math must select stock 2D fallback");
+
+  // Opt-in (allow_color_math == true): propagates blend modes to BG/sprite draws; shadows and overlays stay Normal.
+  rule.allow_color_math = true;
+  const auto preview = detail::make_hd_preview(frame, scene::build_scene(state, profile), 1.0f);
+  if(preview.draws.size() != 7) return fail("expected backdrop, 4 BGs, shadow, and sprite draws");
+
+  auto find_by_pixels = [&](const std::vector<std::uint32_t>& buf) -> const renderer::PreviewDraw* {
+    const auto it = std::find_if(preview.draws.begin(), preview.draws.end(),
+        [&](const auto& d) { return preview.textures[d.texture].pixels.data() == buf.data(); });
+    return it == preview.draws.end() ? nullptr : &*it;
+  };
+  const auto* backdrop = find_by_pixels(frame.backdrop);
+  const auto* bg0 = find_by_pixels(frame.backgrounds[0]);
+  const auto* bg1 = find_by_pixels(frame.backgrounds[1]);
+  const auto* bg2 = find_by_pixels(frame.backgrounds[2]);
+  const auto* bg3 = find_by_pixels(frame.backgrounds[3]);
+  const auto* sprite = sprite_draw(preview, 1, false);
+  const auto* shadow = sprite_draw(preview, 1, true);
+  if(!backdrop || !bg0 || !bg1 || !bg2 || !bg3 || !sprite || !shadow)
+    return fail("missing expected draw in color-math check");
+  if(backdrop->blend != renderer::PreviewBlend::Normal) return fail("backdrop must use Normal blend");
+  if(bg0->blend != renderer::PreviewBlend::Add) return fail("BG1 must propagate Add blend");
+  if(bg1->blend != renderer::PreviewBlend::AddHalf) return fail("BG2 must propagate AddHalf blend");
+  if(bg2->blend != renderer::PreviewBlend::Normal) return fail("overlay BG3 must stay Normal blend");
+  if(bg3->blend != renderer::PreviewBlend::SubHalf) return fail("BG4 must propagate SubHalf blend");
+  if(sprite->blend != renderer::PreviewBlend::Sub) return fail("sprite must propagate Sub blend");
+  if(shadow->blend != renderer::PreviewBlend::Normal) return fail("sprite shadow must stay Normal blend");
+
+  if(!detail::make_hd_preview(frame, scene::build_scene(state, std::nullopt), 1.0f).draws.empty())
+    return fail("stock 2D scene must return empty preview for color-math frame");
+
+  std::puts("hd_preview: color_math=ok");
+  return 0;
+}
+
 }  // namespace
 
 int main() {
@@ -275,6 +345,7 @@ int main() {
   if(check_overlay_backgrounds()) return 1;
   if(check_shadow_receivers()) return 1;
   if(check_mode7_hdma_override()) return 1;
+  if(check_color_math()) return 1;
   constexpr unsigned size = 32;
   FrameState state;
   state.width = state.height = size;

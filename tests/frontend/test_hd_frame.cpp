@@ -165,7 +165,9 @@ int main(int argc, char** argv) {
       stock.pixels != stock_with_capture.pixels) return fail("capture changed stock video");
   const auto first = snes2dhd::last_hd_frame();
   constexpr std::size_t width = 256, height = 224, pixels = width * height;
-  if (!first.valid || first.mode7 || first.width != width || first.height != height ||
+  if (!first.valid || first.mode7 || first.color_math_used ||
+      first.layer_blend != std::array<snes2dhd::HdBlendMode, 5>{} ||
+      first.width != width || first.height != height ||
       first.backgrounds[0].size() != pixels || first.backgrounds[1].size() != pixels ||
       first.sprites.size() != pixels || first.backdrop.size() != pixels)
     return fail("expected a complete progressive Mode 0 capture");

@@ -48,7 +48,8 @@
         "light": { "$ref": "#/$defs/light" },
         "layers": { "type": "array", "items": { "$ref": "#/$defs/layer" } },
         "sprites": { "type": "array", "items": { "$ref": "#/$defs/sprite" } },
-        "mode7_hdma_override": { "type": "boolean" }
+        "mode7_hdma_override": { "type": "boolean" },
+        "allow_color_math": { "type": "boolean" }
       }
     },
     "scene": {
@@ -79,7 +80,8 @@
         "light": { "$ref": "#/$defs/light" },
         "layers": { "type": "array", "items": { "$ref": "#/$defs/layer" } },
         "sprites": { "type": "array", "items": { "$ref": "#/$defs/sprite" } },
-        "mode7_hdma_override": { "type": "boolean" }
+        "mode7_hdma_override": { "type": "boolean" },
+        "allow_color_math": { "type": "boolean" }
       }
     },
     "camera": {

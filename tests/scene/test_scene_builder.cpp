@@ -547,6 +547,26 @@ auto main() -> int {
     check("mode7_hdma_override: stock_2d has no mode7", stock.is_stock_2d && !stock.mode7.has_value());
   }
 
+  // 13. allow_color_math propagates from SceneRule to Scene (default false, false when stock_2d).
+  {
+    profile::Profile p;
+    p.game_id = "synthetic-allow-color-math";
+    p.rom_sha256 = {std::string(64, '0')};
+    profile::SceneRule sr;
+    sr.id = "crysta";
+    p.scenes = {sr};
+
+    FrameState frame;
+    check("allow_color_math: default false", !build_scene(frame, p).allow_color_math);
+
+    p.scenes[0].allow_color_math = true;
+    const Scene enabled = build_scene(frame, p);
+    check("allow_color_math: propagates true", !enabled.is_stock_2d && enabled.allow_color_math);
+
+    const Scene stock = build_scene(frame, std::nullopt);
+    check("allow_color_math: stock_2d is false", stock.is_stock_2d && !stock.allow_color_math);
+  }
+
   if(failures) {
     std::fprintf(stderr, "scene_builder: %d failure(s)\n", failures);
     return 1;

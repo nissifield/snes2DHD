@@ -276,10 +276,18 @@ auto capture_hd_scanline(void* context, const CapturePPU& ppu) -> void {
     frame.priorities[layer] = std::max(frame.priorities[layer], static_cast<unsigned>(capture.priorities[layer]));
   }
   const std::uint32_t backdrop = 0xff000000u | colors[ppu.dac.cgram[0]];
+  const HdBlendMode scanline_blend = ppu.dac.io.colorMode
+      ? (ppu.dac.io.colorHalve ? HdBlendMode::SubHalf : HdBlendMode::Sub)
+      : (ppu.dac.io.colorHalve ? HdBlendMode::AddHalf : HdBlendMode::Add);
   for(unsigned x = 0; x < HdWidth; ++x) {
     const unsigned offset = y * HdWidth + x;
     const bool visible = !blank && ppu.dac.windowAbove[x];
-    if(!blank && ppu.dac.windowBelow[x] && ppu.dac.io.colorEnable[ppu.dac.above[x].source]) platform.hd_unsupported = true;
+    const auto source = ppu.dac.above[x].source;
+    if(!blank && ppu.dac.windowBelow[x] && ppu.dac.io.colorEnable[source]) {
+      frame.color_math_used = true;
+      if(source < 4u) frame.layer_blend[source] = scanline_blend;
+      else if(source == CapturePPU::Source::OBJ2) frame.layer_blend[4] = scanline_blend;
+    }
     frame.backdrop[offset] = visible ? backdrop : 0xff000000u;
     for(unsigned layer = 0; layer < frame.backgrounds.size(); ++layer) {
       const auto color = capture.backgrounds[layer][x];
@@ -295,6 +303,8 @@ auto finish_hd_frame(HeadlessPlatform& platform) -> void {
   auto& frame = platform.hd_frame;
   frame.valid = !platform.hd_unsupported && platform.hd_has_scene && platform.hd_rows == frame.height;
   if(!frame.valid) {
+    frame.layer_blend = {};
+    frame.color_math_used = false;
     frame.mode7 = false;
     frame.mode7_raster_changed = false;
     frame.mode7_start_line = 0;
@@ -653,6 +663,8 @@ const Frame& run_frame() {
     instance->hd_has_scene = instance->hd_unsupported = instance->hd_saw_blank = false;
     instance->hd_tm = 0;
     instance->hd_frame.priorities = {};
+    instance->hd_frame.layer_blend = {};
+    instance->hd_frame.color_math_used = false;
     instance->hd_frame.mode7 = instance->hd_frame.mode7_raster_changed = instance->hd_frame.valid = false;
     instance->hd_frame.mode7_start_line = 0;
     instance->hd_sprite_seen = {};

@@ -373,6 +373,7 @@ Scene build_scene(const FrameState& frame, const std::optional<profile::Profile>
 
   Scene scene;
   scene.is_stock_2d = false;
+  scene.allow_color_math = matched->allow_color_math;
   scene.width = frame.width;
   scene.height = frame.height;
   scene.active_scene_id = matched->id;

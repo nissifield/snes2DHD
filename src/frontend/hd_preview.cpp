@@ -29,7 +29,18 @@ struct Surface {
   float height_scale = 1.0f;
   bool overlay = false;
   bool shadow_receiver = true;
+  renderer::PreviewBlend blend = renderer::PreviewBlend::Normal;
 };
+
+auto to_preview_blend(HdBlendMode mode) -> renderer::PreviewBlend {
+  switch(mode) {
+  case HdBlendMode::Add: return renderer::PreviewBlend::Add;
+  case HdBlendMode::AddHalf: return renderer::PreviewBlend::AddHalf;
+  case HdBlendMode::Sub: return renderer::PreviewBlend::Sub;
+  case HdBlendMode::SubHalf: return renderer::PreviewBlend::SubHalf;
+  case HdBlendMode::Normal: default: return renderer::PreviewBlend::Normal;
+  }
+}
 
 auto safe_depth(float value) -> float {
   return std::isfinite(value) ? std::clamp(value, -10000.0f, 10000.0f) : 0.0f;
@@ -45,6 +56,8 @@ HdPreview make_hd_preview(const HdFrame& frame, const scene::Scene& scene, float
       && (!scene.mode7.has_value() || !scene.mode7->hdma_override)) {
     return preview;
   }
+  // Color-math frames fall back to stock 2D unless the active scene opts in.
+  if(frame.color_math_used && !scene.allow_color_math) return preview;
 
   const int width = frame.width, height = frame.height;
   const auto area = static_cast<std::size_t>(width) * height;
@@ -91,8 +104,10 @@ HdPreview make_hd_preview(const HdFrame& frame, const scene::Scene& scene, float
     geometry.planes.push_back(plane);
     const auto texture = has_map ? add_texture(frame.mode7_map, 1024, 1024)
                                  : add_texture(frame.backgrounds[layer], width, height);
+    const auto blend = !overlay && scene.allow_color_math
+        ? to_preview_blend(frame.layer_blend[layer]) : renderer::PreviewBlend::Normal;
     surfaces.push_back({texture, plane.depth, frame.priorities[layer], 0, full, has_map, 1.0f,
-        overlay, !overlay && plane.shadow_receiver});
+        overlay, !overlay && plane.shadow_receiver, blend});
   }
 
   if(frame.sprites.size() == area && frame.priorities[4] != 0) {
@@ -113,6 +128,8 @@ HdPreview make_hd_preview(const HdFrame& frame, const scene::Scene& scene, float
     for(const auto& sprite : scene.billboards) {
       if(sprite.oam_index < rules.size()) rules[sprite.oam_index] = &sprite;
     }
+    const auto sprite_blend = scene.allow_color_math
+        ? to_preview_blend(frame.layer_blend[4]) : renderer::PreviewBlend::Normal;
     for(std::size_t i = 0; i < bounds.size(); ++i) {
       const auto& b = bounds[i];
       if(b.left >= b.right || b.top >= b.bottom) continue;
@@ -124,7 +141,7 @@ HdPreview make_hd_preview(const HdFrame& frame, const scene::Scene& scene, float
           static_cast<float>(b.top), depth, static_cast<float>(b.right - b.left),
           static_cast<float>(b.bottom - b.top), false});
       surfaces.push_back({texture, depth, frame.priorities[4], static_cast<unsigned>(i + 1), b, false,
-          height_scale, false, false});
+          height_scale, false, false, sprite_blend});
     }
   }
 
@@ -145,7 +162,7 @@ HdPreview make_hd_preview(const HdFrame& frame, const scene::Scene& scene, float
     const auto& surface = surfaces[i];
     const auto& bounds = surface.bounds;
     renderer::PreviewDraw draw{.vertices = {}, .texture = surface.texture, .sprite_tag = surface.tag,
-        .overlay = surface.overlay, .shadow_receiver = surface.shadow_receiver};
+        .overlay = surface.overlay, .shadow_receiver = surface.shadow_receiver, .blend = surface.blend};
     std::copy_n(batch.vertices.begin() + i * 4, 4, draw.vertices.begin());
     const float bottom = draw.vertices.front().y;
     for(auto& v : draw.vertices) {
@@ -178,6 +195,7 @@ HdPreview make_hd_preview(const HdFrame& frame, const scene::Scene& scene, float
     if(surface.tag != 0) {
       auto shadow = draw;
       shadow.shadow = true;
+      shadow.blend = renderer::PreviewBlend::Normal;
       for(auto& v : shadow.vertices) {
         v.x += 0.055f * batch.lighting.dir_x;
         v.y += 0.055f * batch.lighting.dir_y;

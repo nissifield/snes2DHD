@@ -70,6 +70,7 @@ struct SceneRule {
   std::vector<LayerRule> layers;
   std::vector<SpriteRule> sprites;
   bool mode7_hdma_override = false;
+  bool allow_color_math = false;
 
   bool operator==(const SceneRule&) const = default;
 };

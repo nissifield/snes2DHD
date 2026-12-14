@@ -77,6 +77,7 @@ struct Lighting {
 
 struct Scene {
   bool is_stock_2d = true;
+  bool allow_color_math = false;
   std::uint16_t width = 256;
   std::uint16_t height = 224;
   std::string active_scene_id;

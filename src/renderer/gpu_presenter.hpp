@@ -17,6 +17,8 @@ struct PreviewTexture {
   int height = 0;
 };
 
+enum class PreviewBlend : std::uint8_t { Normal, Add, AddHalf, Sub, SubHalf };
+
 struct PreviewDraw {
   std::array<Vertex, 4> vertices;
   std::size_t texture = 0;
@@ -25,6 +27,7 @@ struct PreviewDraw {
   bool repeat = false;
   bool overlay = false;
   bool shadow_receiver = true;
+  PreviewBlend blend = PreviewBlend::Normal;
 };
 
 class GpuPresenter {
