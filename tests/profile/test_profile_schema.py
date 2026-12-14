@@ -57,6 +57,7 @@ def main():
         "wram-match-mask-range": (with_scene(wram_match=[{"addr": 0, "value": 1, "mask": 256}]), "$.scenes[0].wram_match[0].mask"),
         "wram-match-mixed": (with_scene(wram_addr=1, wram_value=2, wram_match=[{"addr": 1, "value": 2}]), "$.scenes[0]"),
         "preset-empty-ref": (with_scene(preset=""), "$.scenes[0].preset"),
+        "preset-unknown-ref": (with_scene(preset="missing"), "$.scenes[0].preset: unknown preset 'missing'"),
         "preset-unknown-key": ({**profile, "presets": {"bad": {"id": "x"}}}, "Additional properties are not allowed"),
         "scene-no-id": ({**profile, "scenes": [{}]}, "'id' is a required property"),
         "layer-range": (with_scene(layers=[{"layer": 4}]), "$.scenes[0].layers[0].layer"),

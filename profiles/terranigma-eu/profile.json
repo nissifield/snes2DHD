@@ -1,0 +1,144 @@
+{
+  "schema_version": 1,
+  "game_id": "terranigma-eu",
+  "rom_sha256": [
+    "4a7d02eb8fd61af7f67ed1509d4a7b30d91f59b417d24aac5cad033494703a38"
+  ],
+  "presets": {
+    "biome_underworld_village": {
+      "camera": { "fov_deg": 36, "pitch_deg": 16, "distance": 3.1 },
+      "light": { "ambient": 0.64, "dir_x": -0.35, "dir_y": -0.75, "dir_z": -0.55, "bloom": 0.28, "dof": 0.26 },
+      "allow_color_math": true,
+      "layers": [
+        { "layer": 0, "mode": "flat", "depth": 0, "tilt_deg": 16, "shadow_receiver": true },
+        { "layer": 1, "mode": "flat", "depth": -0.05, "tilt_deg": 16 },
+        { "layer": 2, "mode": "stock2d", "overlay": true }
+      ]
+    },
+    "biome_underworld_tower": {
+      "camera": { "fov_deg": 35, "pitch_deg": 15, "distance": 3.2 },
+      "light": { "ambient": 0.58, "dir_x": -0.3, "dir_y": -0.78, "dir_z": -0.54, "bloom": 0.3, "dof": 0.24 },
+      "allow_color_math": true,
+      "layers": [
+        { "layer": 0, "mode": "flat", "depth": 0, "tilt_deg": 15, "shadow_receiver": true },
+        { "layer": 1, "mode": "flat", "depth": -0.06, "tilt_deg": 15 },
+        { "layer": 2, "mode": "stock2d", "overlay": true }
+      ]
+    },
+    "biome_mode7_overworld": {
+      "camera": { "fov_deg": 45, "pitch_deg": 25, "distance": 2.5 },
+      "light": { "ambient": 0.76, "dir_x": -0.25, "dir_y": -0.85, "dir_z": -0.45, "bloom": 0.22, "dof": 0.24 },
+      "mode7_hdma_override": true,
+      "allow_color_math": false,
+      "layers": [
+        { "layer": 0, "mode": "flat", "depth": 0, "tilt_deg": 28, "shadow_receiver": true },
+        { "layer": 1, "mode": "flat", "depth": 0.8, "tilt_deg": 0, "shadow_receiver": false }
+      ]
+    },
+    "biome_lush_forest": {
+      "camera": { "fov_deg": 36, "pitch_deg": 16, "distance": 3.1 },
+      "light": { "ambient": 0.66, "dir_x": -0.38, "dir_y": -0.74, "dir_z": -0.55, "bloom": 0.26, "dof": 0.3 },
+      "allow_color_math": true,
+      "layers": [
+        { "layer": 0, "mode": "flat", "depth": 0, "tilt_deg": 16, "shadow_receiver": true },
+        { "layer": 1, "mode": "flat", "depth": -0.05, "tilt_deg": 16 },
+        { "layer": 2, "mode": "flat", "depth": -0.18, "tilt_deg": 16, "shadow_receiver": false }
+      ]
+    },
+    "biome_desert_ruins": {
+      "camera": { "fov_deg": 36, "pitch_deg": 16, "distance": 3.1 },
+      "light": { "ambient": 0.78, "dir_x": -0.42, "dir_y": -0.76, "dir_z": -0.49, "bloom": 0.24, "dof": 0.26 },
+      "allow_color_math": true,
+      "layers": [
+        { "layer": 0, "mode": "flat", "depth": 0, "tilt_deg": 16, "shadow_receiver": true },
+        { "layer": 1, "mode": "flat", "depth": -0.05, "tilt_deg": 16 },
+        { "layer": 2, "mode": "stock2d", "overlay": true }
+      ]
+    },
+    "biome_snow_mountain": {
+      "camera": { "fov_deg": 37, "pitch_deg": 17, "distance": 3.0 },
+      "light": { "ambient": 0.76, "dir_x": -0.28, "dir_y": -0.82, "dir_z": -0.5, "bloom": 0.2, "dof": 0.28 },
+      "allow_color_math": false,
+      "layers": [
+        { "layer": 0, "mode": "flat", "depth": 0, "tilt_deg": 17, "shadow_receiver": true },
+        { "layer": 1, "mode": "flat", "depth": -0.06, "tilt_deg": 17 },
+        { "layer": 2, "mode": "stock2d", "overlay": true }
+      ]
+    },
+    "biome_town_city": {
+      "camera": { "fov_deg": 35, "pitch_deg": 15, "distance": 3.2 },
+      "light": { "ambient": 0.76, "dir_x": -0.32, "dir_y": -0.8, "dir_z": -0.5, "bloom": 0.18, "dof": 0.22 },
+      "allow_color_math": false,
+      "layers": [
+        { "layer": 0, "mode": "flat", "depth": 0, "tilt_deg": 15, "shadow_receiver": true },
+        { "layer": 1, "mode": "flat", "depth": -0.05, "tilt_deg": 15 },
+        { "layer": 2, "mode": "stock2d", "overlay": true }
+      ]
+    },
+    "biome_castle_mansion": {
+      "camera": { "fov_deg": 34, "pitch_deg": 14, "distance": 3.3 },
+      "light": { "ambient": 0.56, "dir_x": -0.35, "dir_y": -0.72, "dir_z": -0.6, "bloom": 0.26, "dof": 0.22 },
+      "allow_color_math": true,
+      "layers": [
+        { "layer": 0, "mode": "flat", "depth": 0, "tilt_deg": 14, "shadow_receiver": true },
+        { "layer": 1, "mode": "flat", "depth": -0.06, "tilt_deg": 14 },
+        { "layer": 2, "mode": "stock2d", "overlay": true }
+      ]
+    },
+    "biome_scifi_lab": {
+      "camera": { "fov_deg": 35, "pitch_deg": 15, "distance": 3.2 },
+      "light": { "ambient": 0.62, "dir_x": 0, "dir_y": -0.85, "dir_z": -0.52, "bloom": 0.32, "dof": 0.22 },
+      "allow_color_math": true,
+      "layers": [
+        { "layer": 0, "mode": "flat", "depth": 0, "tilt_deg": 15, "shadow_receiver": true },
+        { "layer": 1, "mode": "flat", "depth": -0.06, "tilt_deg": 15 },
+        { "layer": 2, "mode": "stock2d", "overlay": true }
+      ]
+    },
+    "biome_boss_arena": {
+      "camera": { "fov_deg": 34, "pitch_deg": 14, "distance": 3.3 },
+      "light": { "ambient": 0.6, "dir_x": -0.25, "dir_y": -0.8, "dir_z": -0.54, "bloom": 0.3, "dof": 0.18 },
+      "allow_color_math": true,
+      "layers": [
+        { "layer": 0, "mode": "flat", "depth": 0, "tilt_deg": 14, "shadow_receiver": true },
+        { "layer": 1, "mode": "flat", "depth": 0.2, "tilt_deg": 8, "shadow_receiver": false },
+        { "layer": 2, "mode": "stock2d", "overlay": true }
+      ]
+    },
+    "biome_interior_house": {
+      "camera": { "fov_deg": 32, "pitch_deg": 12, "distance": 3.5 },
+      "light": { "ambient": 0.64, "dir_x": -0.25, "dir_y": -0.82, "dir_z": -0.51, "bloom": 0.18, "dof": 0.16 },
+      "allow_color_math": true,
+      "layers": [
+        { "layer": 0, "mode": "flat", "depth": 0, "tilt_deg": 12, "shadow_receiver": true },
+        { "layer": 1, "mode": "flat", "depth": -0.04, "tilt_deg": 12 },
+        { "layer": 2, "mode": "stock2d", "overlay": true }
+      ]
+    }
+  },
+  "scenes": [
+    {
+      "id": "crysta_return",
+      "preset": "biome_underworld_village",
+      "wram_match": [
+        { "addr": 1150, "value": 10 },
+        { "addr": 1732, "value": 64, "mask": 64 }
+      ],
+      "light": { "ambient": 0.54, "dir_x": -0.35, "dir_y": -0.72, "dir_z": -0.6, "bloom": 0.34, "dof": 0.28 }
+    },
+    {
+      "id": "crysta_exterior",
+      "preset": "biome_underworld_village",
+      "wram_addr": 1150,
+      "wram_value": 10,
+      "light": { "bloom": 0.3, "dof": 0.28 }
+    },
+    {
+      "id": "crysta_elders_hall",
+      "preset": "biome_interior_house",
+      "wram_addr": 1150,
+      "wram_value": 13,
+      "light": { "ambient": 0.6, "dir_x": -0.25, "dir_y": -0.8, "dir_z": -0.54, "bloom": 0.24, "dof": 0.18 }
+    }
+  ]
+}

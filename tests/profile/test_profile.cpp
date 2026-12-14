@@ -265,6 +265,37 @@ auto main() -> int {
     }
   }
 
+  // 7. Authored Terranigma (PAL/EU) profile loads cleanly with zero warnings and resolved presets.
+  {
+    const auto terranigma_path = std::filesystem::path(__FILE__).parent_path().parent_path().parent_path()
+        / "profiles/terranigma-eu/profile.json";
+    const auto res = load_profile_file(terranigma_path.string());
+    check("terranigma profile loads ok", res.profile.has_value() && res.error.empty());
+    check("terranigma profile zero warnings", res.warnings.empty());
+    if(res.profile) {
+      const Profile& p = *res.profile;
+      check("terranigma game_id", p.game_id == "terranigma-eu");
+      check("terranigma scenes count == 3", p.scenes.size() == 3);
+      if(p.scenes.size() == 3) {
+        check("terranigma crysta_return compound selector + lighting",
+            p.scenes[0].id == "crysta_return" && p.scenes[0].wram_match.size() == 2
+            && p.scenes[0].allow_color_math && approx(p.scenes[0].light.ambient, 0.54f)
+            && p.scenes[0].light.dir_y < 0.0f && p.scenes[0].light.dir_z < 0.0f
+            && p.scenes[0].layers.size() == 3 && p.scenes[0].layers[2].overlay);
+        check("terranigma crysta_exterior inherited + override",
+            p.scenes[1].id == "crysta_exterior" && p.scenes[1].wram_addr == 1150 && p.scenes[1].wram_value == 10
+            && approx(p.scenes[1].camera.fov_deg, 36.0f) && approx(p.scenes[1].camera.distance, 3.1f)
+            && approx(p.scenes[1].light.ambient, 0.64f) && approx(p.scenes[1].light.bloom, 0.30f)
+            && p.scenes[1].light.dir_y < 0.0f && p.scenes[1].light.dir_z < 0.0f);
+        check("terranigma crysta_elders_hall interior preset",
+            p.scenes[2].id == "crysta_elders_hall" && p.scenes[2].wram_addr == 1150 && p.scenes[2].wram_value == 13
+            && approx(p.scenes[2].camera.fov_deg, 32.0f) && approx(p.scenes[2].camera.distance, 3.5f)
+            && approx(p.scenes[2].light.ambient, 0.60f)
+            && p.scenes[2].light.dir_y < 0.0f && p.scenes[2].light.dir_z < 0.0f);
+      }
+    }
+  }
+
   if(failures) {
     std::fprintf(stderr, "profile: %d failure(s)\n", failures);
     return 1;
