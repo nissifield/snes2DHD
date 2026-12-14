@@ -12,6 +12,10 @@
       "minItems": 1,
       "items": { "$ref": "#/$defs/sha256" }
     },
+    "presets": {
+      "type": "object",
+      "additionalProperties": { "$ref": "#/$defs/preset" }
+    },
     "scenes": { "type": "array", "items": { "$ref": "#/$defs/scene" } }
   },
   "$defs": {
@@ -26,6 +30,26 @@
       "exclusiveMinimum": 7.006492321624085e-46
     },
     "angle": { "type": "number", "minimum": -90, "maximum": 90 },
+    "wram_match_entry": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["addr", "value"],
+      "properties": {
+        "addr": { "type": "integer", "minimum": 0, "maximum": 131071 },
+        "value": { "type": "integer", "minimum": 0, "maximum": 255 },
+        "mask": { "type": "integer", "minimum": 0, "maximum": 255, "default": 255 }
+      }
+    },
+    "preset": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "camera": { "$ref": "#/$defs/camera" },
+        "light": { "$ref": "#/$defs/light" },
+        "layers": { "type": "array", "items": { "$ref": "#/$defs/layer" } },
+        "sprites": { "type": "array", "items": { "$ref": "#/$defs/sprite" } }
+      }
+    },
     "scene": {
       "type": "object",
       "additionalProperties": false,
@@ -34,10 +58,22 @@
         "wram_addr": ["wram_value"],
         "wram_value": ["wram_addr"]
       },
+      "not": {
+        "anyOf": [
+          { "required": ["wram_match", "wram_addr"] },
+          { "required": ["wram_match", "wram_value"] }
+        ]
+      },
       "properties": {
         "id": { "$ref": "#/$defs/nonblank" },
+        "preset": { "type": "string", "minLength": 1 },
         "wram_addr": { "type": "integer", "minimum": 0, "maximum": 131071 },
         "wram_value": { "type": "integer", "minimum": 0, "maximum": 255 },
+        "wram_match": {
+          "type": "array",
+          "minItems": 1,
+          "items": { "$ref": "#/$defs/wram_match_entry" }
+        },
         "camera": { "$ref": "#/$defs/camera" },
         "light": { "$ref": "#/$defs/light" },
         "layers": { "type": "array", "items": { "$ref": "#/$defs/layer" } },

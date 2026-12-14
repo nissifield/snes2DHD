@@ -494,6 +494,36 @@ auto main() -> int {
     check("shadow_receiver: stock_2d parity unchanged", stock.is_stock_2d && stock.planes.size() == 1 && stock.planes[0].shadow_receiver);
   }
 
+  // 11. Compound wram_match with bitmask + specificity ordering (2-cond beats 1-cond even when declared later).
+  {
+    const std::string json =
+        R"({"schema_version":1,"game_id":"synthetic-wram-specificity",)"
+        R"("rom_sha256":["0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"],)"
+        R"("scenes":[{"id":"default-fallback","layers":[{"layer":0,"mode":"flat"}]},)"
+        R"({"id":"crysta-exterior","wram_addr":1150,"wram_value":10,"layers":[{"layer":0,"mode":"flat","depth":-1.0}]},)"
+        R"({"id":"return-to-crysta","wram_match":[{"addr":1150,"value":10},{"addr":1732,"value":64,"mask":64}],)"
+        R"("layers":[{"layer":0,"mode":"voxel","depth":-3.0}]}]})";
+    const auto parsed = profile::parse_profile_json(json);
+    check("wram_match profile valid", parsed.profile.has_value());
+
+    FrameState frame;
+    frame.mem_writes.push_back({0, MemorySpace::Wram, 1150, 10});
+    frame.mem_writes.push_back({0, MemorySpace::Wram, 1732, 0x05});  // bit 6 clear -> falls back to crysta-exterior
+    check("wram_match: bit clear falls back to 1-cond rule",
+        build_scene(frame, parsed.profile).active_scene_id == "crysta-exterior");
+
+    frame.mem_writes.push_back({1, MemorySpace::Wram, 1732, 0x45});  // bit 6 set -> matches mask 0x40
+    const Scene story = build_scene(frame, parsed.profile);
+    check("wram_match: 2-cond story variant beats earlier 1-cond rule",
+        !story.is_stock_2d && story.active_scene_id == "return-to-crysta");
+
+    FrameState missing_flag;
+    missing_flag.mem_writes.push_back({0, MemorySpace::Wram, 1150, 10});  // 1732 missing -> 2-cond does not match
+    check("wram_match: missing WRAM addr does not match",
+        build_scene(missing_flag, parsed.profile).active_scene_id == "crysta-exterior");
+    check("wram_match: stock_2d parity unchanged", build_scene(frame, std::nullopt).is_stock_2d);
+  }
+
   if(failures) {
     std::fprintf(stderr, "scene_builder: %d failure(s)\n", failures);
     return 1;

@@ -177,6 +177,12 @@ auto main() -> int {
   expect_rejected("reject wram_addr >= 0x20000", valid_prefix + R"("scenes":[{"id":"s","wram_addr":131072,"wram_value":1}]})");
   expect_rejected("reject wram_value > 255", valid_prefix + R"("scenes":[{"id":"s","wram_addr":0,"wram_value":256}]})");
   expect_rejected("reject partial wram selector", valid_prefix + R"("scenes":[{"id":"s","wram_addr":16}]})");
+  expect_rejected("reject empty wram_match", valid_prefix + R"("scenes":[{"id":"s","wram_match":[]}]})");
+  expect_rejected("reject wram_match addr >= 0x20000", valid_prefix + R"("scenes":[{"id":"s","wram_match":[{"addr":131072,"value":1}]}]})");
+  expect_rejected("reject wram_match mask > 255", valid_prefix + R"("scenes":[{"id":"s","wram_match":[{"addr":1,"value":1,"mask":256}]}]})");
+  expect_rejected("reject mixed wram_match and wram_addr", valid_prefix + R"("scenes":[{"id":"s","wram_addr":1,"wram_value":2,"wram_match":[{"addr":1,"value":2}]}]})");
+  expect_rejected("reject unknown preset", valid_prefix + R"("scenes":[{"id":"s","preset":"missing"}]})");
+  expect_rejected("reject empty preset ref", valid_prefix + R"("scenes":[{"id":"s","preset":""}]})");
   expect_rejected("reject height_scale <= 0", valid_prefix + R"("scenes":[{"id":"s","sprites":[{"tile_hash":"aa","height_scale":0.0}]}]})");
   expect_rejected("reject empty tile_hash", valid_prefix + R"("scenes":[{"id":"s","sprites":[{"tile_hash":""}]}]})");
   expect_rejected("reject deep JSON nesting", std::string(80, '[') + std::string(80, ']'));
@@ -221,6 +227,32 @@ auto main() -> int {
 
     std::error_code ec;
     std::filesystem::remove_all(dir, ec);
+  }
+
+  // 6. Presets inheritance + scene-level overrides (independent of key order) + compound wram_match.
+  {
+    const std::string json = valid_prefix
+        + R"("scenes":[{"id":"return-to-crysta","camera":{"fov_deg":48.0},"light":{"bloom":0.4},)"
+        + R"("layers":[{"layer":0,"mode":"voxel","depth":-1.0}],"preset":"biome_town",)"
+        + R"("wram_match":[{"addr":1150,"value":10},{"addr":1732,"value":64,"mask":64}]},)"
+        + R"({"id":"crysta-base","preset":"biome_town","wram_addr":1150,"wram_value":10}],)"
+        + R"("presets":{"biome_town":{"camera":{"fov_deg":38.0,"pitch_deg":28.0,"distance":13.0},)"
+        + R"("light":{"ambient":0.55,"bloom":0.15,"dof":0.2},"layers":[{"layer":0,"mode":"flat","depth":0.0}],)"
+        + R"("sprites":[{"tile_hash":"a1b2c3d4e5f60708","mode":"voxel"}]}}})";
+    const auto res = parse_profile_json(json);
+    check("preset+wram_match parse ok", res.profile.has_value() && res.error.empty() && res.warnings.empty());
+    if(res.profile && res.profile->scenes.size() == 2) {
+      const auto& s0 = res.profile->scenes[0];
+      check("preset override camera", approx(s0.camera.fov_deg, 48.0f) && approx(s0.camera.pitch_deg, 28.0f) && approx(s0.camera.distance, 13.0f));
+      check("preset override light", approx(s0.light.ambient, 0.55f) && approx(s0.light.bloom, 0.4f) && approx(s0.light.dof, 0.2f));
+      check("preset override layers replaces", s0.layers.size() == 1 && s0.layers[0].mode == RenderMode::Voxel);
+      check("preset inherited sprites", s0.sprites.size() == 1 && s0.sprites[0].mode == RenderMode::Voxel);
+      check("wram_match parsed", s0.has_selector && s0.wram_match.size() == 2
+          && s0.wram_match[0] == WramCondition{1150u, 10u, 255u}
+          && s0.wram_match[1] == WramCondition{1732u, 64u, 64u});
+      const auto& s1 = res.profile->scenes[1];
+      check("preset inherited camera+layers", approx(s1.camera.fov_deg, 38.0f) && s1.layers.size() == 1 && s1.layers[0].mode == RenderMode::Flat);
+    }
   }
 
   if(failures) {

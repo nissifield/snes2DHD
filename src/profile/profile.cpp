@@ -10,6 +10,7 @@
 #include <string>
 #include <string_view>
 #include <system_error>
+#include <unordered_map>
 #include <utility>
 #include <variant>
 #include <vector>
@@ -553,26 +554,147 @@ auto parse_sprite(const JsonValue& v, const std::string& ctx, SpriteRule& out,
   return true;
 }
 
-auto parse_scene(const JsonValue& v, std::size_t index, SceneRule& out,
+struct ScenePreset {
+  CameraPreset camera;
+  LightPreset light;
+  std::vector<LayerRule> layers;
+  std::vector<SpriteRule> sprites;
+};
+
+using PresetMap = std::unordered_map<std::string, ScenePreset>;
+
+// Returns true if key matched a shared visual field; sets ok=false on parse error.
+auto parse_visual_field(std::string_view key, const JsonValue& val, const std::string& ctx,
+                        CameraPreset& camera, LightPreset& light,
+                        std::vector<LayerRule>& layers, std::vector<SpriteRule>& sprites,
+                        std::vector<std::string>& warnings, std::string& error, bool& ok) -> bool {
+  if(key == "camera") {
+    ok = parse_camera(val, ctx + ".camera", camera, warnings, error);
+    return true;
+  }
+  if(key == "light") {
+    ok = parse_light(val, ctx + ".light", light, warnings, error);
+    return true;
+  }
+  if(key == "layers") {
+    const auto* arr = std::get_if<JsonArray>(&val.data);
+    if(!arr) { error = ctx + ".layers must be an array"; ok = false; return true; }
+    layers.clear();
+    layers.reserve(arr->size());
+    for(std::size_t j = 0; j < arr->size(); j++) {
+      LayerRule rule;
+      if(!parse_layer((*arr)[j], ctx + ".layers[" + std::to_string(j) + "]", rule, warnings, error)) {
+        ok = false;
+        return true;
+      }
+      layers.push_back(std::move(rule));
+    }
+    return true;
+  }
+  if(key == "sprites") {
+    const auto* arr = std::get_if<JsonArray>(&val.data);
+    if(!arr) { error = ctx + ".sprites must be an array"; ok = false; return true; }
+    sprites.clear();
+    sprites.reserve(arr->size());
+    for(std::size_t j = 0; j < arr->size(); j++) {
+      SpriteRule rule;
+      if(!parse_sprite((*arr)[j], ctx + ".sprites[" + std::to_string(j) + "]", rule, warnings, error)) {
+        ok = false;
+        return true;
+      }
+      sprites.push_back(std::move(rule));
+    }
+    return true;
+  }
+  return false;
+}
+
+auto parse_presets(const JsonValue& v, PresetMap& out,
+                   std::vector<std::string>& warnings, std::string& error) -> bool {
+  const auto* obj = std::get_if<JsonObject>(&v.data);
+  if(!obj) { error = "presets must be an object"; return false; }
+  for(const auto& [name, preset_val] : *obj) {
+    const std::string ctx = "presets." + name;
+    const auto* pobj = std::get_if<JsonObject>(&preset_val.data);
+    if(!pobj) { error = ctx + " must be an object"; return false; }
+    ScenePreset preset;
+    for(const auto& [key, val] : *pobj) {
+      bool ok = true;
+      if(parse_visual_field(key, val, ctx, preset.camera, preset.light, preset.layers, preset.sprites, warnings, error, ok)) {
+        if(!ok) return false;
+      } else {
+        warnings.push_back(ctx + ": unknown key '" + key + "' ignored");
+      }
+    }
+    out.emplace(name, std::move(preset));
+  }
+  return true;
+}
+
+auto parse_wram_match(const JsonValue& v, const std::string& ctx, std::vector<WramCondition>& out,
+                      std::vector<std::string>& warnings, std::string& error) -> bool {
+  const auto* arr = std::get_if<JsonArray>(&v.data);
+  if(!arr || arr->empty()) { error = ctx + " must be a non-empty array"; return false; }
+  out.clear();
+  out.reserve(arr->size());
+  for(std::size_t j = 0; j < arr->size(); j++) {
+    const std::string entry_ctx = ctx + "[" + std::to_string(j) + "]";
+    const auto* eobj = std::get_if<JsonObject>(&(*arr)[j].data);
+    if(!eobj) { error = entry_ctx + " must be an object"; return false; }
+    WramCondition cond;
+    bool has_addr = false, has_value = false;
+    for(const auto& [key, val] : *eobj) {
+      std::int64_t num = 0;
+      if(key == "addr") {
+        if(!read_int_range(val, entry_ctx + ".addr", 0, MaxWramAddr - 1, num, error)) return false;
+        cond.addr = static_cast<std::uint32_t>(num);
+        has_addr = true;
+      } else if(key == "value") {
+        if(!read_int_range(val, entry_ctx + ".value", 0, 255, num, error)) return false;
+        cond.value = static_cast<std::uint8_t>(num);
+        has_value = true;
+      } else if(key == "mask") {
+        if(!read_int_range(val, entry_ctx + ".mask", 0, 255, num, error)) return false;
+        cond.mask = static_cast<std::uint8_t>(num);
+      } else {
+        warnings.push_back(entry_ctx + ": unknown key '" + key + "' ignored");
+      }
+    }
+    if(!has_addr) { error = entry_ctx + " missing required 'addr'"; return false; }
+    if(!has_value) { error = entry_ctx + " missing required 'value'"; return false; }
+    out.push_back(cond);
+  }
+  return true;
+}
+
+auto parse_scene(const JsonValue& v, std::size_t index, const PresetMap& presets, SceneRule& out,
                  std::vector<std::string>& warnings, std::string& error) -> bool {
   const std::string ctx = "scenes[" + std::to_string(index) + "]";
   const auto* obj = std::get_if<JsonObject>(&v.data);
-  if(!obj) {
-    error = ctx + " must be an object";
-    return false;
+  if(!obj) { error = ctx + " must be an object"; return false; }
+
+  // Apply preset defaults before scene-level keys so overrides work regardless of JSON key order.
+  for(const auto& [key, val] : *obj) {
+    if(key != "preset") continue;
+    const auto* name = std::get_if<std::string>(&val.data);
+    if(!name || name->empty()) { error = ctx + ".preset must be a non-empty string"; return false; }
+    const auto it = presets.find(*name);
+    if(it == presets.end()) { error = ctx + ": unknown preset '" + *name + "'"; return false; }
+    out.camera = it->second.camera;
+    out.light = it->second.light;
+    out.layers = it->second.layers;
+    out.sprites = it->second.sprites;
+    break;
   }
 
-  bool seen_id = false;
-  bool seen_wram_addr = false;
-  bool seen_wram_value = false;
-
+  bool seen_id = false, seen_wram_addr = false, seen_wram_value = false, seen_wram_match = false;
   for(const auto& [key, val] : *obj) {
-    if(key == "id") {
+    bool ok = true;
+    if(key == "preset") {
+      continue;
+    } else if(key == "id") {
       const auto* s = std::get_if<std::string>(&val.data);
-      if(!s) {
-        error = ctx + ".id must be a string";
-        return false;
-      }
+      if(!s) { error = ctx + ".id must be a string"; return false; }
       out.id = *s;
       seen_id = true;
     } else if(key == "wram_addr") {
@@ -585,51 +707,26 @@ auto parse_scene(const JsonValue& v, std::size_t index, SceneRule& out,
       if(!read_int_range(val, ctx + ".wram_value", 0, 255, byte_val, error)) return false;
       out.wram_value = static_cast<std::uint8_t>(byte_val);
       seen_wram_value = true;
-    } else if(key == "camera") {
-      if(!parse_camera(val, ctx + ".camera", out.camera, warnings, error)) return false;
-    } else if(key == "light") {
-      if(!parse_light(val, ctx + ".light", out.light, warnings, error)) return false;
-    } else if(key == "layers") {
-      const auto* arr = std::get_if<JsonArray>(&val.data);
-      if(!arr) {
-        error = ctx + ".layers must be an array";
-        return false;
-      }
-      out.layers.reserve(arr->size());
-      for(std::size_t j = 0; j < arr->size(); j++) {
-        LayerRule rule;
-        if(!parse_layer((*arr)[j], ctx + ".layers[" + std::to_string(j) + "]", rule, warnings, error)) {
-          return false;
-        }
-        out.layers.push_back(std::move(rule));
-      }
-    } else if(key == "sprites") {
-      const auto* arr = std::get_if<JsonArray>(&val.data);
-      if(!arr) {
-        error = ctx + ".sprites must be an array";
-        return false;
-      }
-      out.sprites.reserve(arr->size());
-      for(std::size_t j = 0; j < arr->size(); j++) {
-        SpriteRule rule;
-        if(!parse_sprite((*arr)[j], ctx + ".sprites[" + std::to_string(j) + "]", rule, warnings, error)) {
-          return false;
-        }
-        out.sprites.push_back(std::move(rule));
-      }
+    } else if(key == "wram_match") {
+      if(!parse_wram_match(val, ctx + ".wram_match", out.wram_match, warnings, error)) return false;
+      seen_wram_match = true;
+    } else if(parse_visual_field(key, val, ctx, out.camera, out.light, out.layers, out.sprites, warnings, error, ok)) {
+      if(!ok) return false;
     } else {
       warnings.push_back(ctx + ": unknown key '" + key + "' ignored");
     }
   }
 
+  if(seen_wram_match && (seen_wram_addr || seen_wram_value)) {
+    error = ctx + ": cannot mix 'wram_match' with 'wram_addr'/'wram_value'";
+    return false;
+  }
   if(seen_wram_addr != seen_wram_value) {
     error = ctx + ": selector requires both 'wram_addr' and 'wram_value'";
     return false;
   }
-  out.has_selector = seen_wram_addr && seen_wram_value;
-  if(!seen_id || !has_non_whitespace(out.id)) {
-    warnings.push_back(ctx + ": missing or empty 'id'");
-  }
+  out.has_selector = (seen_wram_addr && seen_wram_value) || seen_wram_match;
+  if(!seen_id || !has_non_whitespace(out.id)) warnings.push_back(ctx + ": missing or empty 'id'");
   return true;
 }
 
@@ -673,6 +770,8 @@ LoadResult parse_profile_json(std::string_view json_text) {
   }
 
   Profile parsed;
+  PresetMap presets;
+  const JsonValue* scenes_val = nullptr;
   bool seen_schema = false;
   bool seen_game_id = false;
   bool seen_hashes = false;
@@ -713,20 +812,27 @@ LoadResult parse_profile_json(std::string_view json_text) {
         parsed.rom_sha256.push_back(to_lower_ascii(*h));
       }
       seen_hashes = true;
+    } else if(key == "presets") {
+      if(!parse_presets(val, presets, result.warnings, result.error)) return result;
     } else if(key == "scenes") {
-      const auto* arr = std::get_if<JsonArray>(&val.data);
-      if(!arr) {
-        result.error = "scenes must be an array";
-        return result;
-      }
-      parsed.scenes.reserve(arr->size());
-      for(std::size_t i = 0; i < arr->size(); i++) {
-        SceneRule scene;
-        if(!parse_scene((*arr)[i], i, scene, result.warnings, result.error)) return result;
-        parsed.scenes.push_back(std::move(scene));
-      }
+      scenes_val = &val;
     } else {
       result.warnings.push_back("root: unknown key '" + key + "' ignored");
+    }
+  }
+
+  // Parse scenes after presets so scene preset references resolve regardless of JSON key order.
+  if(scenes_val) {
+    const auto* arr = std::get_if<JsonArray>(&scenes_val->data);
+    if(!arr) {
+      result.error = "scenes must be an array";
+      return result;
+    }
+    parsed.scenes.reserve(arr->size());
+    for(std::size_t i = 0; i < arr->size(); i++) {
+      SceneRule scene;
+      if(!parse_scene((*arr)[i], i, presets, scene, result.warnings, result.error)) return result;
+      parsed.scenes.push_back(std::move(scene));
     }
   }
 

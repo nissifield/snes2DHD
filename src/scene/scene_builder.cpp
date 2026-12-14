@@ -46,7 +46,7 @@ auto select_scene_rule(const FrameState& frame, const profile::Profile& profile)
 
   bool has_any_selector = false;
   for(const auto& s : profile.scenes) {
-    if(s.has_selector) {
+    if(s.has_selector || !s.wram_match.empty()) {
       has_any_selector = true;
       break;
     }
@@ -59,16 +59,40 @@ auto select_scene_rule(const FrameState& frame, const profile::Profile& profile)
     }
   }
 
+  auto matches_cond = [&](const profile::WramCondition& c) -> bool {
+    const auto it = wram.find(c.addr);
+    return it != wram.end() && (it->second & c.mask) == (c.value & c.mask);
+  };
+
+  // Higher condition count wins (e.g. compound story variant beats single map-ID); ties break by declaration order.
+  const profile::SceneRule* best_match = nullptr;
+  std::size_t best_specificity = 0;
   const profile::SceneRule* default_scene = nullptr;
   for(const auto& s : profile.scenes) {
-    if(s.has_selector) {
-      const auto it = wram.find(s.wram_addr);
-      if(it != wram.end() && it->second == s.wram_value) return &s;
+    if(!s.wram_match.empty()) {
+      if(s.wram_match.size() <= best_specificity) continue;
+      bool all_match = true;
+      for(const auto& c : s.wram_match) {
+        if(!matches_cond(c)) {
+          all_match = false;
+          break;
+        }
+      }
+      if(all_match) {
+        best_match = &s;
+        best_specificity = s.wram_match.size();
+      }
+    } else if(s.has_selector) {
+      if(1u <= best_specificity) continue;
+      if(matches_cond(profile::WramCondition{s.wram_addr, s.wram_value, 255u})) {
+        best_match = &s;
+        best_specificity = 1u;
+      }
     } else if(!default_scene) {
       default_scene = &s;
     }
   }
-  return default_scene;
+  return best_match ? best_match : default_scene;
 }
 
 auto read_ppu_state(const FrameState& frame) -> PpuState {

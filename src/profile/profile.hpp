@@ -51,11 +51,20 @@ struct LightPreset {
   bool operator==(const LightPreset&) const = default;
 };
 
+struct WramCondition {
+  std::uint32_t addr = 0;
+  std::uint8_t value = 0;
+  std::uint8_t mask = 255;
+
+  bool operator==(const WramCondition&) const = default;
+};
+
 struct SceneRule {
   std::string id;
   std::uint32_t wram_addr = 0;
   std::uint8_t wram_value = 0;
   bool has_selector = false;
+  std::vector<WramCondition> wram_match;
   CameraPreset camera;
   LightPreset light;
   std::vector<LayerRule> layers;

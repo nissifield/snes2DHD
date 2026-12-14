@@ -28,13 +28,19 @@ def main():
     def with_scene(**fields):
         return {**profile, "scenes": [{"id": "synthetic", **fields}]}
 
-    valid_scene = with_scene(wram_addr=131071, wram_value=255,
-                             layers=[
-                                 {"layer": 0, "mode": "flat", "shadow_receiver": True},
-                                 {"layer": 1, "mode": "flat", "shadow_receiver": False},
-                                 {"layer": 2, "mode": "stock2d", "overlay": True},
-                             ],
-                             sprites=[{"tile_hash": synthetic_hash.upper(), "mode": "flat"}])
+    valid_scene = {
+        **profile,
+        "presets": {"town": {"camera": {"fov_deg": 40}, "light": {"ambient": 0.6}, "layers": [{"layer": 0, "mode": "flat"}]}},
+        "scenes": [
+            {"id": "synthetic", "wram_addr": 131071, "wram_value": 255,
+             "layers": [{"layer": 0, "mode": "flat", "shadow_receiver": True},
+                        {"layer": 1, "mode": "flat", "shadow_receiver": False},
+                        {"layer": 2, "mode": "stock2d", "overlay": True}],
+             "sprites": [{"tile_hash": synthetic_hash.upper(), "mode": "flat"}]},
+            {"id": "compound-preset", "preset": "town",
+             "wram_match": [{"addr": 1150, "value": 10}, {"addr": 1732, "value": 64, "mask": 64}]},
+        ],
+    }
     invalid_cases = {
         "wrong-version": ({**profile, "schema_version": 2}, "$.schema_version"),
         "float-version": ({**profile, "schema_version": 1.0}, "$.schema_version"),
@@ -44,6 +50,11 @@ def main():
         "selector-no-address": (with_scene(wram_value=0), "'wram_addr' is a dependency"),
         "selector-address-range": (with_scene(wram_addr=131072, wram_value=0), "$.scenes[0].wram_addr"),
         "selector-value-range": (with_scene(wram_addr=0, wram_value=256), "$.scenes[0].wram_value"),
+        "wram-match-empty": (with_scene(wram_match=[]), "$.scenes[0].wram_match"),
+        "wram-match-mask-range": (with_scene(wram_match=[{"addr": 0, "value": 1, "mask": 256}]), "$.scenes[0].wram_match[0].mask"),
+        "wram-match-mixed": (with_scene(wram_addr=1, wram_value=2, wram_match=[{"addr": 1, "value": 2}]), "$.scenes[0]"),
+        "preset-empty-ref": (with_scene(preset=""), "$.scenes[0].preset"),
+        "preset-unknown-key": ({**profile, "presets": {"bad": {"id": "x"}}}, "Additional properties are not allowed"),
         "scene-no-id": ({**profile, "scenes": [{}]}, "'id' is a required property"),
         "layer-range": (with_scene(layers=[{"layer": 4}]), "$.scenes[0].layers[0].layer"),
         "layer-exponent": (json.dumps(with_scene(layers=[{"layer": 0}])).replace('"layer": 0', '"layer": 0e0'),

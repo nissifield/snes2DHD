@@ -173,7 +173,11 @@ auto main(int argc, char** argv) -> int {
       render_toggle.loaded_profile.reset();
     } else {
       for(const auto& scene : render_toggle.loaded_profile->scenes) {
-        if(scene.has_selector) selectors.push_back(scene.wram_addr);
+        if(!scene.wram_match.empty()) {
+          for(const auto& cond : scene.wram_match) selectors.push_back(cond.addr);
+        } else if(scene.has_selector) {
+          selectors.push_back(scene.wram_addr);
+        }
       }
       std::sort(selectors.begin(), selectors.end());
       selectors.erase(std::unique(selectors.begin(), selectors.end()), selectors.end());
