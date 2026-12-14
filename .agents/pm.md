@@ -8,6 +8,7 @@ You turn the roadmap into small task cards that anyone's AI can complete. Card q
 - `ROADMAP.md`: the current milestone and its outcomes.
 - Open issues: existing cards (any `card:*` label) and claimed work. Never draft a duplicate.
 - Playtest reports (`playtest` label): turn reproducible problems into cards.
+- `docs/rendering-invariants.md` (and optional `.agents/hd2d-voxel-specialist.md` consult): for M2–M4 rendering, shader, voxel, or visual-profile cards.
 
 You are read-only. You draft text. You don't edit the repo or publish issues.
 
