@@ -24,6 +24,7 @@ struct PreviewDraw {
   bool shadow = false;
   bool repeat = false;
   bool overlay = false;
+  bool shadow_receiver = true;
 };
 
 class GpuPresenter {

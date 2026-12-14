@@ -153,12 +153,67 @@ int check_overlay_backgrounds() {
   return 0;
 }
 
+int check_shadow_receivers() {
+  using namespace snes2dhd;
+  constexpr unsigned size = 32;
+  FrameState state;
+  state.width = state.height = size;
+  state.reg_writes = {{0, 0x05, 0}, {0, 0x2c, 0x07}};
+  state.mem_writes = {{0, MemorySpace::Oam, 0, 8}, {0, MemorySpace::Oam, 1, 8}, {0, MemorySpace::Oam, 2, 1}};
+
+  HdFrame frame;
+  frame.valid = true;
+  frame.width = frame.height = size;
+  frame.backdrop.resize(size * size, 0xff102030u);
+  frame.backgrounds[0].resize(size * size, 0xff224466u);
+  frame.backgrounds[1].resize(size * size, 0xff336633u);
+  frame.backgrounds[2].resize(size * size, 0xffabcdefu);
+  frame.sprites.resize(size * size);
+  for(unsigned y = 8; y < 16; ++y)
+    std::fill_n(frame.sprites.begin() + y * size + 8, 8, (1u << 24) | 0x00ff0000u);
+  frame.priorities = {1, 2, 3, 0, 4};
+
+  profile::Profile profile;
+  auto& rule = profile.scenes.emplace_back();
+  rule.layers = {
+    {0, profile::RenderMode::Flat, 0.5f, 15.0f, false, true},
+    {1, profile::RenderMode::Flat, -0.5f, 0.0f, false, false},
+    {2, profile::RenderMode::Stock2D, 0.0f, 0.0f, true, true},
+  };
+  const auto preview = detail::make_hd_preview(frame, scene::build_scene(state, profile), 1.0f);
+  if(preview.draws.size() != 6) return fail("expected backdrop, 3 BGs, shadow, and sprite draws");
+
+  auto find_by_pixels = [&](const std::vector<std::uint32_t>& buf) -> const renderer::PreviewDraw* {
+    const auto it = std::find_if(preview.draws.begin(), preview.draws.end(),
+        [&](const auto& d) { return preview.textures[d.texture].pixels.data() == buf.data(); });
+    return it == preview.draws.end() ? nullptr : &*it;
+  };
+  const auto* backdrop = find_by_pixels(frame.backdrop);
+  const auto* ground = find_by_pixels(frame.backgrounds[0]);
+  const auto* canopy = find_by_pixels(frame.backgrounds[1]);
+  const auto* hud = find_by_pixels(frame.backgrounds[2]);
+  const auto* sprite = sprite_draw(preview, 1, false);
+  const auto* shadow = sprite_draw(preview, 1, true);
+  if(!backdrop || !ground || !canopy || !hud || !sprite || !shadow)
+    return fail("missing expected draw in shadow receiver check");
+  if(backdrop->shadow_receiver) return fail("backdrop must not be a shadow receiver");
+  if(!ground->shadow_receiver) return fail("ground BG layer must be a shadow receiver");
+  if(canopy->shadow_receiver) return fail("non-receiver BG layer must not be a shadow receiver");
+  if(hud->shadow_receiver) return fail("overlay BG layer must not be a shadow receiver");
+  if(sprite->shadow_receiver || shadow->shadow_receiver)
+    return fail("sprite and shadow draws must not be shadow receivers");
+
+  std::puts("hd_preview: shadow_receivers=ok");
+  return 0;
+}
+
 }  // namespace
 
 int main() {
   using namespace snes2dhd;
   if(check_stock_backgrounds()) return 1;
   if(check_overlay_backgrounds()) return 1;
+  if(check_shadow_receivers()) return 1;
   constexpr unsigned size = 32;
   FrameState state;
   state.width = state.height = size;

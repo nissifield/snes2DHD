@@ -21,6 +21,7 @@ struct Plane {
   float tilt_deg = 0.0f;
   bool stock_2d = false;
   bool overlay = false;
+  bool shadow_receiver = true;
 
   bool operator==(const Plane&) const = default;
 };

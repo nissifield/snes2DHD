@@ -387,8 +387,8 @@ bool GpuPresenter::present(std::span<const PreviewTexture> textures, std::span<c
       active_pipeline = next;
       SDL_BindGPUGraphicsPipeline(pass, active_pipeline);
     }
-    // Track the visible painter surface without letting transparent or foreign-tag texels block shadows.
-    SDL_SetGPUStencilReference(pass, hd && !draw.shadow && draw.sprite_tag != 0 ? 1 : 0);
+    // Mark sprites and non-receiver layers in stencil so shadows only darken designated ground receivers.
+    SDL_SetGPUStencilReference(pass, hd && !draw.shadow && (draw.sprite_tag != 0 || !draw.shadow_receiver) ? 1 : 0);
     const SDL_GPUBufferBinding vertex_binding{s.vertex_buffer, static_cast<Uint32>(i * quad_bytes)};
     SDL_BindGPUVertexBuffers(pass, 0, &vertex_binding, 1);
     const SDL_GPUTextureSamplerBinding image{s.images[draw.texture].texture, s.sampler};

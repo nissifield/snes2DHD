@@ -74,7 +74,8 @@
         "mode": { "$ref": "#/$defs/mode" },
         "depth": { "$ref": "#/$defs/float32" },
         "tilt_deg": { "$ref": "#/$defs/angle" },
-        "overlay": { "type": "boolean" }
+        "overlay": { "type": "boolean" },
+        "shadow_receiver": { "type": "boolean" }
       }
     },
     "sprite": {

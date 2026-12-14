@@ -29,7 +29,11 @@ def main():
         return {**profile, "scenes": [{"id": "synthetic", **fields}]}
 
     valid_scene = with_scene(wram_addr=131071, wram_value=255,
-                             layers=[{"layer": 2, "mode": "stock2d", "overlay": True}],
+                             layers=[
+                                 {"layer": 0, "mode": "flat", "shadow_receiver": True},
+                                 {"layer": 1, "mode": "flat", "shadow_receiver": False},
+                                 {"layer": 2, "mode": "stock2d", "overlay": True},
+                             ],
                              sprites=[{"tile_hash": synthetic_hash.upper(), "mode": "flat"}])
     invalid_cases = {
         "wrong-version": ({**profile, "schema_version": 2}, "$.schema_version"),
@@ -46,6 +50,7 @@ def main():
                            "$.scenes[0].layers[0].layer"),
         "unknown-mode": (with_scene(layers=[{"layer": 0, "mode": "Flat"}]), "$.scenes[0].layers[0].mode"),
         "overlay-non-boolean": (with_scene(layers=[{"layer": 0, "overlay": "yes"}]), "$.scenes[0].layers[0].overlay"),
+        "shadow-receiver-non-boolean": (with_scene(layers=[{"layer": 0, "shadow_receiver": "no"}]), "$.scenes[0].layers[0].shadow_receiver"),
         "unknown-key": (with_scene(camera={"fov": 45}), "Additional properties are not allowed"),
         "camera-range": (with_scene(camera={"fov_deg": 121}), "$.scenes[0].camera.fov_deg"),
         "camera-distance-rounds-to-zero": (with_scene(camera={"distance": 1e-50}), "$.scenes[0].camera.distance"),

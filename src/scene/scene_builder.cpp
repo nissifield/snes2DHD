@@ -205,6 +205,7 @@ auto build_planes(const profile::SceneRule& rule, const PpuState& ppu) -> std::v
       layer_rule.tilt_deg,
       layer_rule.mode == profile::RenderMode::Stock2D,
       layer_rule.overlay,
+      layer_rule.shadow_receiver,
     };
   }
   if(ppu.has_tm) {

@@ -467,6 +467,33 @@ auto main() -> int {
     check("overlay: stock_2d parity unchanged", stock.is_stock_2d && stock.planes.size() == 1 && !stock.planes[0].overlay);
   }
 
+  // 10. shadow_receiver flag propagates from LayerRule to Plane (default true, explicit false).
+  {
+    profile::Profile p;
+    p.game_id = "synthetic-shadow-receiver";
+    p.rom_sha256 = {std::string(64, '0')};
+    profile::SceneRule sr;
+    sr.id = "canopy";
+    sr.layers = {
+      profile::LayerRule{0, profile::RenderMode::Flat, 0.5f, 15.0f, false, true},
+      profile::LayerRule{1, profile::RenderMode::Flat, -0.5f, 0.0f, false, false},
+    };
+    p.scenes = {sr};
+
+    FrameState frame;
+    frame.reg_writes.push_back({0, 0x2c, 0x07});  // BG1..BG3 active; BG3 unconfigured fallback
+    const Scene hd = build_scene(frame, p);
+    check("shadow_receiver: !is_stock_2d", !hd.is_stock_2d);
+    check("shadow_receiver: 3 planes", hd.planes.size() == 3);
+    if(hd.planes.size() == 3) {
+      check("shadow_receiver: plane 0 receiver true", hd.planes[0] == Plane{0, 0.5f, 15.0f, false, false, true});
+      check("shadow_receiver: plane 1 receiver false", hd.planes[1] == Plane{1, -0.5f, 0.0f, false, false, false});
+      check("shadow_receiver: unconfigured plane 2 default true", hd.planes[2] == Plane{2, 0.0f, 0.0f, true, false, true});
+    }
+    const Scene stock = build_scene(frame, std::nullopt);
+    check("shadow_receiver: stock_2d parity unchanged", stock.is_stock_2d && stock.planes.size() == 1 && stock.planes[0].shadow_receiver);
+  }
+
   if(failures) {
     std::fprintf(stderr, "scene_builder: %d failure(s)\n", failures);
     return 1;

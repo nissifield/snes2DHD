@@ -20,6 +20,7 @@ struct LayerRule {
   float depth = 0.0f;
   float tilt_deg = 0.0f;
   bool overlay = false;
+  bool shadow_receiver = true;
 
   bool operator==(const LayerRule&) const = default;
 };

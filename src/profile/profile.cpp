@@ -499,6 +499,13 @@ auto parse_layer(const JsonValue& v, const std::string& ctx, LayerRule& out,
         return false;
       }
       out.overlay = *b;
+    } else if(key == "shadow_receiver") {
+      const auto* b = std::get_if<bool>(&val.data);
+      if(!b) {
+        error = ctx + ".shadow_receiver must be a boolean";
+        return false;
+      }
+      out.shadow_receiver = *b;
     } else {
       warnings.push_back(ctx + ": unknown key '" + key + "' ignored");
     }

@@ -20,7 +20,7 @@ constexpr int Size = 256;
 constexpr std::uint32_t Backdrop = 0x3060c0;
 constexpr std::uint32_t Red = 0xe02040;
 constexpr std::uint32_t Green = 0x40df80;
-constexpr std::uint32_t ShadowedBackdrop = 0x1c386f;
+constexpr std::uint32_t Background = 0xa06428;
 constexpr std::uint32_t ShadowedBackground = 0x5d3a17;
 
 using Image = std::unique_ptr<XImage, decltype([](XImage* image) { XDestroyImage(image); })>;
@@ -156,26 +156,35 @@ int run() {
   struct Scenario {
     float direction, red_depth, green_depth;
     std::uint32_t marker;
+    bool bg_shadow_receiver;
     std::array<Sample, 5> samples;
   };
   const std::array scenarios{
-      Scenario{1.0f, -0.25f, 0.25f, 0x663399u, {{
+      Scenario{1.0f, -0.25f, 0.25f, 0x663399u, true, {{
           {"green under red shadow", 107, 76, Green},
-          {"backdrop through green hole", 107, 86, ShadowedBackdrop, 1},
+          {"backdrop through green hole", 107, 86, Backdrop},
           {"backdrop through red and green holes", 107, 92, Backdrop},
           {"middle layer over green", 107, 96, ShadowedBackground, 1},
           {"red in front of green", 99, 76, Red},
       }}},
-      Scenario{-1.0f, 0.625f, -0.125f, 0x336699u, {{
+      Scenario{-1.0f, 0.625f, -0.125f, 0x336699u, true, {{
           {"red under green shadow", 92, 76, Red},
-          {"backdrop through red hole", 92, 80, ShadowedBackdrop, 1},
+          {"backdrop through red hole", 92, 80, Backdrop},
           {"backdrop through green and red holes", 92, 88, Backdrop},
           {"middle layer over red", 92, 96, ShadowedBackground, 1},
           {"green in front of red", 99, 76, Green},
       }}},
+      Scenario{1.0f, -0.25f, 0.25f, 0x996633u, false, {{
+          {"green under red shadow (non-receiver)", 107, 76, Green},
+          {"backdrop through green hole (non-receiver)", 107, 86, Backdrop},
+          {"backdrop through red and green holes (non-receiver)", 107, 92, Backdrop},
+          {"non-receiver middle layer over green", 107, 96, Background},
+          {"red in front of green (non-receiver)", 99, 76, Red},
+      }}},
   };
   for(const auto& scenario : scenarios) {
     rule.light.dir_x = scenario.direction;
+    rule.layers[0].shadow_receiver = scenario.bg_shadow_receiver;
     rule.sprites[0].depth_bias = scenario.red_depth;
     rule.sprites[1].depth_bias = scenario.green_depth;
     paint(frame.backdrop, 4, 4, 8, 8, 0xff000000u | scenario.marker);

@@ -28,6 +28,7 @@ struct Surface {
   bool ground = false;
   float height_scale = 1.0f;
   bool overlay = false;
+  bool shadow_receiver = true;
 };
 
 auto safe_depth(float value) -> float {
@@ -60,7 +61,7 @@ HdPreview make_hd_preview(const HdFrame& frame, const scene::Scene& scene, float
   const Bounds full{0, 0, width, height};
   const auto backdrop = add_texture(frame.backdrop, width, height);
   geometry.planes.push_back({-1, 0.75f, 0.0f, true});
-  surfaces.push_back({backdrop, 0.75f, 0, 0, full});
+  surfaces.push_back({backdrop, 0.75f, 0, 0, full, false, 1.0f, false, false});
 
   for(int layer = 0; layer < 4; ++layer) {
     if(frame.priorities[layer] == 0 || frame.backgrounds[layer].size() != area) continue;
@@ -85,7 +86,8 @@ HdPreview make_hd_preview(const HdFrame& frame, const scene::Scene& scene, float
     geometry.planes.push_back(plane);
     const auto texture = has_map ? add_texture(frame.mode7_map, 1024, 1024)
                                  : add_texture(frame.backgrounds[layer], width, height);
-    surfaces.push_back({texture, plane.depth, frame.priorities[layer], 0, full, has_map, 1.0f, overlay});
+    surfaces.push_back({texture, plane.depth, frame.priorities[layer], 0, full, has_map, 1.0f,
+        overlay, !overlay && plane.shadow_receiver});
   }
 
   if(frame.sprites.size() == area && frame.priorities[4] != 0) {
@@ -116,7 +118,8 @@ HdPreview make_hd_preview(const HdFrame& frame, const scene::Scene& scene, float
       geometry.billboards.push_back({static_cast<std::uint8_t>(i), static_cast<float>(b.left),
           static_cast<float>(b.top), depth, static_cast<float>(b.right - b.left),
           static_cast<float>(b.bottom - b.top), false});
-      surfaces.push_back({texture, depth, frame.priorities[4], static_cast<unsigned>(i + 1), b, false, height_scale});
+      surfaces.push_back({texture, depth, frame.priorities[4], static_cast<unsigned>(i + 1), b, false,
+          height_scale, false, false});
     }
   }
 
@@ -137,7 +140,7 @@ HdPreview make_hd_preview(const HdFrame& frame, const scene::Scene& scene, float
     const auto& surface = surfaces[i];
     const auto& bounds = surface.bounds;
     renderer::PreviewDraw draw{.vertices = {}, .texture = surface.texture, .sprite_tag = surface.tag,
-        .overlay = surface.overlay};
+        .overlay = surface.overlay, .shadow_receiver = surface.shadow_receiver};
     std::copy_n(batch.vertices.begin() + i * 4, 4, draw.vertices.begin());
     const float bottom = draw.vertices.front().y;
     for(auto& v : draw.vertices) {
