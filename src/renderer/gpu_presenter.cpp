@@ -20,7 +20,7 @@ namespace {
 constexpr auto ColorFormat = SDL_GPU_TEXTUREFORMAT_R8G8B8A8_UNORM;
 constexpr auto DepthFormat = SDL_GPU_TEXTUREFORMAT_R32_FLOAT;
 constexpr auto TargetUsage = SDL_GPU_TEXTUREUSAGE_COLOR_TARGET | SDL_GPU_TEXTUREUSAGE_SAMPLER;
-constexpr std::array<Uint16, 6> QuadIndices{0, 1, 2, 0, 2, 3};
+constexpr std::array<std::uint32_t, 6> QuadIndices{0, 1, 2, 0, 2, 3};
 
 auto shader(SDL_GPUDevice* device, std::span<const std::uint32_t> code, SDL_GPUShaderStage stage,
             Uint32 samplers, Uint32 uniforms) -> SDL_GPUShader* {
@@ -86,7 +86,7 @@ auto pipeline(SDL_GPUDevice* device, SDL_GPUTextureFormat swapchain_format,
   if(uses_scene_shaders) info.vertex_input_state = {&vertex_buffer, 1, attributes, 3};
   info.primitive_type = SDL_GPU_PRIMITIVETYPE_TRIANGLELIST;
   info.rasterizer_state.fill_mode = SDL_GPU_FILLMODE_FILL;
-  info.rasterizer_state.cull_mode = SDL_GPU_CULLMODE_NONE;
+  info.rasterizer_state.cull_mode = is_scene_pass ? SDL_GPU_CULLMODE_BACK : SDL_GPU_CULLMODE_NONE;
   info.rasterizer_state.front_face = SDL_GPU_FRONTFACE_COUNTER_CLOCKWISE;
   info.rasterizer_state.enable_depth_clip = true;
   info.multisample_state.sample_count = SDL_GPU_SAMPLECOUNT_1;
@@ -165,6 +165,7 @@ struct GpuPresenter::State {
   SDL_GPUBuffer* index_buffer = nullptr;
   SDL_GPUTransferBuffer* upload = nullptr;
   Uint32 vertex_capacity = 0;
+  Uint32 index_capacity = 0;
   Uint32 upload_capacity = 0;
   SDL_GPUTexture* scene_color = nullptr;
   SDL_GPUTexture* scene_depth = nullptr;
@@ -194,7 +195,7 @@ struct GpuPresenter::State {
     SDL_DestroyGPUDevice(device);
   }
 
-  bool prepare_upload(std::span<const PreviewTexture> textures, Uint32 vertex_size, Uint32 upload_size) {
+  bool prepare_upload(std::span<const PreviewTexture> textures, Uint32 vertex_size, Uint32 index_size, Uint32 upload_size) {
     if(vertex_size > vertex_capacity) {
       const SDL_GPUBufferCreateInfo desc{SDL_GPU_BUFFERUSAGE_VERTEX, vertex_size, 0};
       auto* replacement = SDL_CreateGPUBuffer(device, &desc);
@@ -202,6 +203,14 @@ struct GpuPresenter::State {
       SDL_ReleaseGPUBuffer(device, vertex_buffer);
       vertex_buffer = replacement;
       vertex_capacity = vertex_size;
+    }
+    if(index_size > index_capacity) {
+      const SDL_GPUBufferCreateInfo desc{SDL_GPU_BUFFERUSAGE_INDEX, index_size, 0};
+      auto* replacement = SDL_CreateGPUBuffer(device, &desc);
+      if(!replacement) return false;
+      SDL_ReleaseGPUBuffer(device, index_buffer);
+      index_buffer = replacement;
+      index_capacity = index_size;
     }
     if(upload_size > upload_capacity) {
       const SDL_GPUTransferBufferCreateInfo desc{SDL_GPU_TRANSFERBUFFERUSAGE_UPLOAD, upload_size, 0};
@@ -295,9 +304,6 @@ bool GpuPresenter::init(SDL_Window* window) {
   sampler.address_mode_w = SDL_GPU_SAMPLERADDRESSMODE_CLAMP_TO_EDGE;
   state->sampler = SDL_CreateGPUSampler(state->device, &sampler);
   if(!state->sampler) return fail("create nearest sampler");
-  const SDL_GPUBufferCreateInfo index{SDL_GPU_BUFFERUSAGE_INDEX, sizeof(QuadIndices), 0};
-  state->index_buffer = SDL_CreateGPUBuffer(state->device, &index);
-  if(!state->index_buffer) return fail("create index buffer");
   state_ = std::move(state);
   return true;
 }
@@ -314,9 +320,42 @@ bool GpuPresenter::present(std::span<const PreviewTexture> textures, std::span<c
   if(textures.empty() || draws.empty()) return invalid("empty GPU preview frame");
   constexpr auto max_upload = std::numeric_limits<Uint32>::max();
   constexpr std::size_t quad_bytes = sizeof(PreviewDraw::vertices);
-  if(draws.size() > (max_upload - sizeof(QuadIndices)) / quad_bytes) return invalid("GPU preview has too many draws");
-  const auto vertex_size = static_cast<Uint32>(draws.size() * quad_bytes);
-  Uint32 upload_size = static_cast<Uint32>(vertex_size + sizeof(QuadIndices));
+  struct DrawSpan {
+    Uint32 vertex_offset = 0;
+    Uint32 first_index = 0;
+    Uint32 index_count = 0;
+  };
+  std::vector<DrawSpan> spans;
+  spans.reserve(draws.size());
+  Uint32 vertex_size = 0;
+  Uint32 index_size = static_cast<Uint32>(sizeof(QuadIndices));
+  Uint32 index_cursor = static_cast<Uint32>(QuadIndices.size());
+  for(const auto& draw : draws) {
+    if(draw.texture >= textures.size() || draw.sprite_tag > 128) return invalid("invalid GPU preview draw");
+    const bool has_mesh = !draw.mesh_vertices.empty() || !draw.mesh_indices.empty();
+    if(has_mesh) {
+      if(draw.mesh_vertices.empty() || draw.mesh_indices.empty() || (draw.mesh_indices.size() % 3u) != 0u)
+        return invalid("invalid GPU preview mesh");
+      for(const auto idx : draw.mesh_indices) {
+        if(idx >= draw.mesh_vertices.size()) return invalid("GPU preview mesh index out of bounds");
+      }
+      if(draw.mesh_vertices.size() > (max_upload - vertex_size) / sizeof(Vertex)
+          || draw.mesh_indices.size() > (max_upload - index_size) / sizeof(std::uint32_t))
+        return invalid("GPU preview mesh exceeds buffer limit");
+      const auto vbytes = static_cast<Uint32>(draw.mesh_vertices.size() * sizeof(Vertex));
+      const auto icount = static_cast<Uint32>(draw.mesh_indices.size());
+      spans.push_back({vertex_size, index_cursor, icount});
+      vertex_size += vbytes;
+      index_size += static_cast<Uint32>(icount * sizeof(std::uint32_t));
+      index_cursor += icount;
+    } else {
+      if(quad_bytes > max_upload - vertex_size) return invalid("GPU preview has too many draws");
+      spans.push_back({vertex_size, 0u, static_cast<Uint32>(QuadIndices.size())});
+      vertex_size += static_cast<Uint32>(quad_bytes);
+    }
+  }
+  if(index_size > max_upload - vertex_size) return invalid("GPU preview geometry exceeds upload limit");
+  Uint32 upload_size = vertex_size + index_size;
   for(const auto& src : textures) {
     if(src.width <= 0 || src.height <= 0 ||
        src.pixels.size() != static_cast<std::uint64_t>(src.width) * static_cast<std::uint64_t>(src.height) ||
@@ -324,8 +363,6 @@ bool GpuPresenter::present(std::span<const PreviewTexture> textures, std::span<c
       return invalid("invalid GPU preview texture dimensions");
     upload_size += static_cast<Uint32>(src.pixels.size_bytes());
   }
-  for(const auto& draw : draws)
-    if(draw.texture >= textures.size() || draw.sprite_tag > 128) return invalid("invalid GPU preview draw");
 
   auto& s = *state_;
   int width = 0, height = 0;
@@ -333,14 +370,27 @@ bool GpuPresenter::present(std::span<const PreviewTexture> textures, std::span<c
   if(width <= 0 || height <= 0) return true;
   const auto scene_box = letterbox(static_cast<Uint32>(width), static_cast<Uint32>(height), aspect);
   if(!s.prepare_targets(static_cast<Uint32>(scene_box.w), static_cast<Uint32>(scene_box.h))) return fail("create scene targets");
-  if(!s.prepare_upload(textures, vertex_size, upload_size)) return fail("allocate GPU preview upload");
+  if(!s.prepare_upload(textures, vertex_size, index_size, upload_size)) return fail("allocate GPU preview upload");
 
   auto* staging = static_cast<std::byte*>(SDL_MapGPUTransferBuffer(s.device, s.upload, true));
   if(!staging) return fail("map GPU preview upload");
-  for(std::size_t i = 0; i < draws.size(); ++i)
-    std::memcpy(staging + i * quad_bytes, draws[i].vertices.data(), quad_bytes);
+  for(std::size_t i = 0; i < draws.size(); ++i) {
+    const auto& draw = draws[i];
+    if(!draw.mesh_vertices.empty()) {
+      std::memcpy(staging + spans[i].vertex_offset, draw.mesh_vertices.data(),
+                  draw.mesh_vertices.size() * sizeof(Vertex));
+    } else {
+      std::memcpy(staging + spans[i].vertex_offset, draw.vertices.data(), quad_bytes);
+    }
+  }
   std::memcpy(staging + vertex_size, QuadIndices.data(), sizeof(QuadIndices));
-  auto upload_offset = static_cast<Uint32>(vertex_size + sizeof(QuadIndices));
+  for(std::size_t i = 0; i < draws.size(); ++i) {
+    const auto& draw = draws[i];
+    if(draw.mesh_indices.empty()) continue;
+    std::memcpy(staging + vertex_size + spans[i].first_index * sizeof(std::uint32_t),
+                draw.mesh_indices.data(), draw.mesh_indices.size() * sizeof(std::uint32_t));
+  }
+  Uint32 upload_offset = vertex_size + index_size;
   for(const auto& src : textures) {
     std::memcpy(staging + upload_offset, src.pixels.data(), src.pixels.size_bytes());
     upload_offset += static_cast<Uint32>(src.pixels.size_bytes());
@@ -353,10 +403,10 @@ bool GpuPresenter::present(std::span<const PreviewTexture> textures, std::span<c
   auto* copy = SDL_BeginGPUCopyPass(cmd);
   if(!copy) return cancel("begin GPU preview upload");
   const SDL_GPUTransferBufferLocation vertex_input{s.upload, 0}, index_input{s.upload, vertex_size};
-  const SDL_GPUBufferRegion vertex_region{s.vertex_buffer, 0, vertex_size}, index_region{s.index_buffer, 0, sizeof(QuadIndices)};
+  const SDL_GPUBufferRegion vertex_region{s.vertex_buffer, 0, vertex_size}, index_region{s.index_buffer, 0, index_size};
   SDL_UploadToGPUBuffer(copy, &vertex_input, &vertex_region, true);
   SDL_UploadToGPUBuffer(copy, &index_input, &index_region, true);
-  upload_offset = static_cast<Uint32>(vertex_size + sizeof(QuadIndices));
+  upload_offset = vertex_size + index_size;
   for(std::size_t i = 0; i < textures.size(); ++i) {
     const auto& src = textures[i];
     const SDL_GPUTextureTransferInfo upload_info{s.upload, upload_offset, 0, 0};
@@ -380,7 +430,7 @@ bool GpuPresenter::present(std::span<const PreviewTexture> textures, std::span<c
   auto* active_pipeline = s.scene_pipeline;
   SDL_BindGPUGraphicsPipeline(pass, active_pipeline);
   const SDL_GPUBufferBinding index_binding{s.index_buffer, 0};
-  SDL_BindGPUIndexBuffer(pass, &index_binding, SDL_GPU_INDEXELEMENTSIZE_16BIT);
+  SDL_BindGPUIndexBuffer(pass, &index_binding, SDL_GPU_INDEXELEMENTSIZE_32BIT);
   SDL_PushGPUVertexUniformData(cmd, 0, &view_proj, sizeof(view_proj));
   auto bounded = [](float value, float limit, float fallback = 0.0f) {
     return std::isfinite(value) ? std::clamp(value, 0.0f, limit) : fallback;
@@ -421,14 +471,14 @@ bool GpuPresenter::present(std::span<const PreviewTexture> textures, std::span<c
     }
     // Mark sprites and non-receiver layers in stencil so shadows only darken designated ground receivers.
     SDL_SetGPUStencilReference(pass, hd && !draw.shadow && (draw.sprite_tag != 0 || !draw.shadow_receiver) ? 1 : 0);
-    const SDL_GPUBufferBinding vertex_binding{s.vertex_buffer, static_cast<Uint32>(i * quad_bytes)};
+    const SDL_GPUBufferBinding vertex_binding{s.vertex_buffer, spans[i].vertex_offset};
     SDL_BindGPUVertexBuffers(pass, 0, &vertex_binding, 1);
     const SDL_GPUTextureSamplerBinding image{s.images[draw.texture].texture, s.sampler};
     SDL_BindGPUFragmentSamplers(pass, 0, &image, 1);
     const float uniforms[] = {ambient, direction[0], direction[1], direction[2],
         static_cast<float>(draw.sprite_tag), draw.shadow ? 1.0f : 0.0f, hd ? 1.0f : 0.0f, draw.repeat ? 1.0f : 0.0f};
     SDL_PushGPUFragmentUniformData(cmd, 0, uniforms, sizeof(uniforms));
-    SDL_DrawGPUIndexedPrimitives(pass, static_cast<Uint32>(QuadIndices.size()), 1, 0, 0, 0);
+    SDL_DrawGPUIndexedPrimitives(pass, spans[i].index_count, 1, spans[i].first_index, 0, 0);
   }
   SDL_EndGPURenderPass(pass);
 
@@ -460,18 +510,18 @@ bool GpuPresenter::present(std::span<const PreviewTexture> textures, std::span<c
     if(!overlay_bound) {
       overlay_bound = true;
       SDL_BindGPUGraphicsPipeline(pass, s.overlay_pipeline);
-      SDL_BindGPUIndexBuffer(pass, &index_binding, SDL_GPU_INDEXELEMENTSIZE_16BIT);
+      SDL_BindGPUIndexBuffer(pass, &index_binding, SDL_GPU_INDEXELEMENTSIZE_32BIT);
       constexpr Mat4 identity{{1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1}};
       SDL_PushGPUVertexUniformData(cmd, 0, &identity, sizeof(identity));
     }
-    const SDL_GPUBufferBinding vertex_binding{s.vertex_buffer, static_cast<Uint32>(i * quad_bytes)};
+    const SDL_GPUBufferBinding vertex_binding{s.vertex_buffer, spans[i].vertex_offset};
     SDL_BindGPUVertexBuffers(pass, 0, &vertex_binding, 1);
     const SDL_GPUTextureSamplerBinding image{s.images[draw.texture].texture, s.sampler};
     SDL_BindGPUFragmentSamplers(pass, 0, &image, 1);
     // Full ambient (1.0) with flags.z=1.0 keeps unattenuated RGB while discarding transparent overlay pixels.
     const float uniforms[] = {1.0f, 0.0f, 0.0f, -1.0f, 0.0f, 0.0f, 1.0f, 0.0f};
     SDL_PushGPUFragmentUniformData(cmd, 0, uniforms, sizeof(uniforms));
-    SDL_DrawGPUIndexedPrimitives(pass, static_cast<Uint32>(QuadIndices.size()), 1, 0, 0, 0);
+    SDL_DrawGPUIndexedPrimitives(pass, spans[i].index_count, 1, spans[i].first_index, 0, 0);
   }
   SDL_EndGPURenderPass(pass);
   return SDL_SubmitGPUCommandBuffer(cmd) || fail("submit GPU preview");

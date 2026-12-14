@@ -8,6 +8,7 @@
 #include <memory>
 #include <span>
 #include <string>
+#include <vector>
 
 namespace snes2dhd::renderer {
 
@@ -28,6 +29,8 @@ struct PreviewDraw {
   bool overlay = false;
   bool shadow_receiver = true;
   PreviewBlend blend = PreviewBlend::Normal;
+  std::vector<Vertex> mesh_vertices;
+  std::vector<std::uint32_t> mesh_indices;
 };
 
 class GpuPresenter {

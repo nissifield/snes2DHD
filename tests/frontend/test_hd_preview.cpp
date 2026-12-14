@@ -337,6 +337,84 @@ int check_color_math() {
   return 0;
 }
 
+int check_voxel_sprites() {
+  using namespace snes2dhd;
+  constexpr unsigned size = 32;
+  FrameState state;
+  state.width = state.height = size;
+  state.mem_writes = {{0, MemorySpace::Oam, 0, 8}, {0, MemorySpace::Oam, 1, 8}, {0, MemorySpace::Oam, 2, 1}};
+  HdFrame frame;
+  frame.valid = true;
+  frame.width = frame.height = size;
+  frame.backdrop.resize(size * size, 0xff000000u);
+  frame.sprites.resize(size * size, 0u);
+  frame.priorities[4] = 1;
+  // 2x2 L-shape inside [8..10) x [8..10): 3 opaque cells => 14 faces (56 verts, 84 indices).
+  const std::uint32_t px = (1u << 24) | 0x00ff8800u;
+  frame.sprites[8 * size + 8] = frame.sprites[9 * size + 8] = frame.sprites[9 * size + 9] = px;
+
+  profile::Profile profile;
+  profile.scenes.emplace_back().sprites = {{"01", profile::RenderMode::Voxel, 0.5f, 1.0f, 0.24f}};
+  const auto preview = detail::make_hd_preview(frame, scene::build_scene(state, profile), 1.0f);
+  const auto* sprite = sprite_draw(preview, 1, false);
+  const auto* shadow = sprite_draw(preview, 1, true);
+  if(!sprite || !shadow || !shadow->mesh_vertices.empty() || !shadow->mesh_indices.empty())
+    return fail("expected voxel sprite and quad shadow draws");
+  if(sprite->mesh_vertices.size() != 56u || sprite->mesh_indices.size() != 84u)
+    return fail("voxel sprite must emit exact culled mesh for 2x2 L-shape mask");
+  for(const auto& v : sprite->mesh_vertices) {
+    const float nlen = std::sqrt(v.nx * v.nx + v.ny * v.ny + v.nz * v.nz);
+    if(!std::isfinite(v.x) || !std::isfinite(v.y) || !std::isfinite(v.z) || std::fabs(nlen - 1.0f) > 1e-4f
+        || std::fabs(std::fabs(v.z + 0.5f) - 0.12f) > 1e-4f
+        || v.u < 8.0f / size || v.u > 10.0f / size || v.v < 8.0f / size || v.v > 10.0f / size)
+      return fail("voxel sprite mesh vertices must be finite with unit normals, explicit depth, and bounded UVs");
+  }
+  for(std::size_t i = 0; i < sprite->mesh_indices.size(); i += 3u) {
+    const auto& a = sprite->mesh_vertices[sprite->mesh_indices[i]];
+    const auto& b = sprite->mesh_vertices[sprite->mesh_indices[i + 1u]];
+    const auto& c = sprite->mesh_vertices[sprite->mesh_indices[i + 2u]];
+    const float w = ((b.y - a.y) * (c.z - a.z) - (b.z - a.z) * (c.y - a.y)) * a.nx
+        + ((b.z - a.z) * (c.x - a.x) - (b.x - a.x) * (c.z - a.z)) * a.ny
+        + ((b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x)) * a.nz;
+    if(!(w > 0.0f)) return fail("voxel sprite mesh must preserve CCW winding");
+  }
+  if(!detail::make_hd_preview(frame, scene::build_scene(state, std::nullopt), 1.0f).draws.empty())
+    return fail("is_stock_2d must emit zero voxel geometry");
+
+  // Non-unit aspect + height_scale + default extrusion_depth (0.0f) map voxel mesh to quad world bounds.
+  profile.scenes[0].sprites[0].height_scale = 2.0f;
+  profile.scenes[0].sprites[0].extrusion_depth = 0.0f;
+  constexpr float wide = 4.0f / 3.0f;
+  const auto scaled_p = detail::make_hd_preview(frame, scene::build_scene(state, profile), wide);
+  const auto* sv = sprite_draw(scaled_p, 1, false);
+  if(!sv || sv->mesh_vertices.size() != 56u) return fail("scaled voxel sprite must emit 56 vertices");
+  const float x0 = sv->vertices[0].x, x1 = sv->vertices[2].x, y0 = sv->vertices[0].y, y1 = sv->vertices[2].y;
+  const float exp_half_z = 0.5f * std::min(x1 - x0, y1 - y0);
+  for(const auto& v : sv->mesh_vertices) {
+    if(v.x < x0 - 1e-4f || v.x > x1 + 1e-4f || v.y < y0 - 1e-4f || v.y > y1 + 1e-4f
+        || std::fabs(std::fabs(v.z + 0.5f) - exp_half_z) > 1e-4f)
+      return fail("scaled voxel mesh must match aspect/height_scale bounds and default extrusion_depth");
+  }
+
+  // Sprite bounds > 64x64 must fall back cleanly to a quad without downsampling.
+  constexpr unsigned big = 72;
+  state.width = state.height = big;
+  HdFrame big_frame;
+  big_frame.valid = true;
+  big_frame.width = big_frame.height = big;
+  big_frame.backdrop.resize(big * big, 0xff000000u);
+  big_frame.sprites.resize(big * big, 0u);
+  big_frame.priorities[4] = 1;
+  big_frame.sprites[0] = big_frame.sprites[64] = px;  // width = 65 > 64
+  const auto big_p = detail::make_hd_preview(big_frame, scene::build_scene(state, profile), 1.0f);
+  const auto* bv = sprite_draw(big_p, 1, false);
+  if(!bv || !bv->mesh_vertices.empty() || !bv->mesh_indices.empty())
+    return fail("voxel sprite exceeding 64x64 must fall back to quad");
+
+  std::puts("hd_preview: voxel_sprites=ok");
+  return 0;
+}
+
 }  // namespace
 
 int main() {
@@ -346,6 +424,7 @@ int main() {
   if(check_shadow_receivers()) return 1;
   if(check_mode7_hdma_override()) return 1;
   if(check_color_math()) return 1;
+  if(check_voxel_sprites()) return 1;
   constexpr unsigned size = 32;
   FrameState state;
   state.width = state.height = size;

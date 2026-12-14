@@ -202,6 +202,23 @@ auto obj_tile_vram_addr(std::uint8_t obsel, std::uint8_t tile, std::uint8_t attr
   return (base_bytes + table_offset + static_cast<std::uint32_t>(tile) * kTile4bppBytes) & 0xffffu;
 }
 
+auto decode_4bpp_opacity_mask(const std::array<std::uint8_t, kTile4bppBytes>& tile,
+                              std::uint8_t attr) -> std::vector<std::uint8_t> {
+  std::vector<std::uint8_t> mask(64u, 0u);
+  const bool hflip = (attr & 0x40u) != 0u;
+  const bool vflip = (attr & 0x80u) != 0u;
+  for(std::uint32_t y = 0u; y < 8u; ++y) {
+    const std::uint32_t sy = vflip ? (7u - y) : y;
+    const std::uint8_t row = static_cast<std::uint8_t>(
+        tile[sy * 2u] | tile[sy * 2u + 1u] | tile[16u + sy * 2u] | tile[16u + sy * 2u + 1u]);
+    for(std::uint32_t x = 0u; x < 8u; ++x) {
+      const std::uint32_t bit = hflip ? x : (7u - x);
+      mask[y * 8u + x] = static_cast<std::uint8_t>((row >> bit) & 1u);
+    }
+  }
+  return mask;
+}
+
 auto parse_hex_tile_id(std::string_view text) -> std::optional<std::uint16_t> {
   if(text.size() >= 2 && text[0] == '0' && (text[1] == 'x' || text[1] == 'X')) {
     text.remove_prefix(2);
@@ -268,7 +285,9 @@ auto build_billboards(const FrameState& frame, const profile::SceneRule& rule, c
   // Keep short hex tile-ID matching as backward-compatible fallback when tile_hash is not 64 hex chars.
   std::vector<std::pair<std::uint16_t, const profile::SpriteRule*>> tile_id_rules;
   tile_id_rules.reserve(rule.sprites.size());
+  bool has_voxel_rule = false;
   for(const auto& sr : rule.sprites) {
+    if(sr.mode == profile::RenderMode::Voxel) has_voxel_rule = true;
     if(is_sha256_hex(sr.tile_hash)) {
       sha256_rules.try_emplace(to_lower_ascii(sr.tile_hash), &sr);
     } else if(sr.tile_hash.size() != 64u) {
@@ -281,7 +300,7 @@ auto build_billboards(const FrameState& frame, const profile::SceneRule& rule, c
   std::vector<std::uint8_t> vram;
   std::vector<std::uint8_t> vram_written;
   bool any_vram = false;
-  if(!sha256_rules.empty()) {
+  if(!sha256_rules.empty() || has_voxel_rule) {
     vram.assign(kVramBytes, 0u);
     vram_written.assign(kVramBytes, 0u);
     for(const auto& m : frame.mem_writes) {
@@ -322,16 +341,16 @@ auto build_billboards(const FrameState& frame, const profile::SceneRule& rule, c
     if(x + sprite_w <= 0 || x >= static_cast<int>(frame.width)) continue;
 
     const profile::SpriteRule* sr = nullptr;
+    std::array<std::uint8_t, kTile4bppBytes> tile_bytes{};
+    bool tile_written = false;
     if(any_vram) {
       const std::uint32_t tile_addr = obj_tile_vram_addr(ppu.obsel, tile_low, attr);
-      std::array<std::uint8_t, kTile4bppBytes> tile_bytes{};
-      bool tile_written = false;
       for(std::uint32_t k = 0; k < kTile4bppBytes; ++k) {
         const std::size_t addr = static_cast<std::size_t>((tile_addr + k) & 0xffffu);
         tile_bytes[k] = vram[addr];
         if(vram_written[addr] != 0u) tile_written = true;
       }
-      if(tile_written) {
+      if(tile_written && !sha256_rules.empty()) {
         const std::string tile_sha = tools::hash_tile_bytes(tile_bytes);
         if(const auto it = sha256_rules.find(tile_sha); it != sha256_rules.end()) {
           sr = it->second;
@@ -355,6 +374,14 @@ auto build_billboards(const FrameState& frame, const profile::SceneRule& rule, c
       bb.height_scale = sr->height_scale;
       bb.height *= bb.height_scale;
       bb.voxel = (sr->mode == profile::RenderMode::Voxel);
+      if(bb.voxel) {
+        bb.extrusion_depth = sr->extrusion_depth;
+        if(tile_written) {
+          bb.mask_width = 8u;
+          bb.mask_height = 8u;
+          bb.opaque_mask = decode_4bpp_opacity_mask(tile_bytes, attr);
+        }
+      }
     }
     billboards.push_back(bb);
   }

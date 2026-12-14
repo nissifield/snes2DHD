@@ -567,6 +567,41 @@ auto main() -> int {
     check("allow_color_math: stock_2d is false", stock.is_stock_2d && !stock.allow_color_math);
   }
 
+  // 14. Voxel 4bpp opacity mask decoding (bitplanes 0..3 ORed, H/V flip) and extrusion_depth propagation.
+  {
+    std::array<std::uint8_t, 32> tile{};
+    tile[0] = 0x80u; tile[1] = 0x40u; tile[18] = 0x01u; tile[31] = 0x02u;  // (0,0), (1,0), (7,1), (6,7)
+    profile::Profile p{1, "voxel-mask", {std::string(64, '0')}, {}};
+    profile::SceneRule sr;
+    sr.id = "voxel-stage";
+    sr.sprites = {
+      {tools::hash_tile_bytes(tile), profile::RenderMode::Voxel, 0.25f, 1.0f, 0.18f},
+      {"05", profile::RenderMode::Voxel, 0.0f, 1.0f, 0.22f},
+    };
+    p.scenes = {sr};
+    FrameState frame;
+    write_vram_block(frame, 0x0020u, tile);
+    write_oam_entry(frame, 0, 16, 24, 0x01, 0x00);
+    write_oam_entry(frame, 1, 32, 24, 0x01, 0xc0);  // H+V flip
+    write_oam_entry(frame, 2, 48, 24, 0x05, 0x00);  // unwritten VRAM -> empty mask fallback
+    const Scene s = build_scene(frame, p);
+    check("voxel mask: 3 billboards", s.billboards.size() == 3);
+    if(s.billboards.size() == 3) {
+      const auto& b0 = s.billboards[0];
+      const auto& b1 = s.billboards[1];
+      const auto& b2 = s.billboards[2];
+      int count = 0;
+      for(auto v : b0.opaque_mask) count += v;
+      check("voxel mask: b0 4bpp OR + depth", b0.voxel && approx(b0.extrusion_depth, 0.18f)
+          && b0.mask_width == 8u && b0.mask_height == 8u && b0.opaque_mask.size() == 64u && count == 4
+          && b0.opaque_mask[0] == 1 && b0.opaque_mask[1] == 1 && b0.opaque_mask[15] == 1 && b0.opaque_mask[62] == 1);
+      check("voxel mask: b1 H+V flip", b1.opaque_mask.size() == 64u
+          && b1.opaque_mask[63] == 1 && b1.opaque_mask[62] == 1 && b1.opaque_mask[48] == 1 && b1.opaque_mask[1] == 1);
+      check("voxel mask: b2 unwritten VRAM fallback", b2.voxel && approx(b2.extrusion_depth, 0.22f)
+          && b2.opaque_mask.empty() && b2.mask_width == 0u && b2.mask_height == 0u);
+    }
+  }
+
   if(failures) {
     std::fprintf(stderr, "scene_builder: %d failure(s)\n", failures);
     return 1;

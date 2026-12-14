@@ -35,6 +35,10 @@ struct Billboard {
   float height = 8.0f;
   bool voxel = false;
   float height_scale = 1.0f;
+  float extrusion_depth = 0.0f;
+  std::uint32_t mask_width = 0;
+  std::uint32_t mask_height = 0;
+  std::vector<std::uint8_t> opaque_mask;
 
   bool operator==(const Billboard&) const = default;
 };

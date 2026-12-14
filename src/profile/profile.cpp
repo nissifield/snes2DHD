@@ -543,6 +543,8 @@ auto parse_sprite(const JsonValue& v, const std::string& ctx, SpriteRule& out,
       if(!read_float(val, ctx + ".depth_bias", kLowestFloat, kMaxFloat, true, out.depth_bias, error)) return false;
     } else if(key == "height_scale") {
       if(!read_float(val, ctx + ".height_scale", 0.0f, kMaxFloat, false, out.height_scale, error)) return false;
+    } else if(key == "extrusion_depth") {
+      if(!read_float(val, ctx + ".extrusion_depth", 0.0f, 10.0f, false, out.extrusion_depth, error)) return false;
     } else {
       warnings.push_back(ctx + ": unknown key '" + key + "' ignored");
     }

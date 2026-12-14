@@ -296,6 +296,20 @@ auto main() -> int {
     }
   }
 
+  // 8. Sprite extrusion_depth parsing and validation.
+  {
+    const auto ok = parse_profile_json(
+        R"({"schema_version":1,"game_id":"v","rom_sha256":["aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"],)"
+        R"("scenes":[{"id":"s","sprites":[{"tile_hash":"01","mode":"voxel","extrusion_depth":0.15},{"tile_hash":"02","mode":"voxel"}]}]})");
+    check("extrusion_depth valid parse", ok.profile && ok.warnings.empty() && ok.profile->scenes[0].sprites.size() == 2
+        && approx(ok.profile->scenes[0].sprites[0].extrusion_depth, 0.15f)
+        && approx(ok.profile->scenes[0].sprites[1].extrusion_depth, 0.0f));
+    for(const char* bad : {"0", "-0.1", "10.01", "\"0.1\""}) {
+      const std::string j = std::string(R"({"schema_version":1,"game_id":"x","rom_sha256":["aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"],"scenes":[{"id":"s","sprites":[{"tile_hash":"01","extrusion_depth":)") + bad + "}]}]}";
+      check("extrusion_depth invalid rejected", !parse_profile_json(j).profile.has_value());
+    }
+  }
+
   if(failures) {
     std::fprintf(stderr, "profile: %d failure(s)\n", failures);
     return 1;

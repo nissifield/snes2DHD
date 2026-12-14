@@ -126,7 +126,8 @@
         "tile_hash": { "$ref": "#/$defs/sha256" },
         "mode": { "$ref": "#/$defs/mode" },
         "depth_bias": { "$ref": "#/$defs/float32" },
-        "height_scale": { "$ref": "#/$defs/positiveFloat32" }
+        "height_scale": { "$ref": "#/$defs/positiveFloat32" },
+        "extrusion_depth": { "$ref": "#/$defs/positiveFloat32", "maximum": 10 }
       }
     }
   }

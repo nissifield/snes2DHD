@@ -1,13 +1,16 @@
 #include <frontend/hd_preview.hpp>
 
 #include <renderer/renderer.hpp>
+#include <renderer/voxel_mesh.hpp>
 
 #include <algorithm>
 #include <array>
 #include <cmath>
 #include <cstddef>
+#include <cstdint>
 #include <limits>
 #include <numeric>
+#include <utility>
 
 namespace snes2dhd::detail {
 namespace {
@@ -30,6 +33,8 @@ struct Surface {
   bool overlay = false;
   bool shadow_receiver = true;
   renderer::PreviewBlend blend = renderer::PreviewBlend::Normal;
+  bool voxel = false;
+  float extrusion_depth = 0.0f;
 };
 
 auto to_preview_blend(HdBlendMode mode) -> renderer::PreviewBlend {
@@ -44,6 +49,10 @@ auto to_preview_blend(HdBlendMode mode) -> renderer::PreviewBlend {
 
 auto safe_depth(float value) -> float {
   return std::isfinite(value) ? std::clamp(value, -10000.0f, 10000.0f) : 0.0f;
+}
+
+auto zero_neg_zero(float value) -> float {
+  return value == 0.0f ? 0.0f : value;
 }
 
 }  // namespace
@@ -137,11 +146,14 @@ HdPreview make_hd_preview(const HdFrame& frame, const scene::Scene& scene, float
       const float depth = rule ? safe_depth(rule->depth) : 0.0f;
       const float height_scale = rule && std::isfinite(rule->height_scale) && rule->height_scale > 0.0f
           ? rule->height_scale : 1.0f;
+      const bool voxel = rule && rule->voxel;
+      const float extrusion_depth = voxel && std::isfinite(rule->extrusion_depth) && rule->extrusion_depth > 0.0f
+          ? std::clamp(rule->extrusion_depth, 1e-4f, 10.0f) : 0.0f;
       geometry.billboards.push_back({static_cast<std::uint8_t>(i), static_cast<float>(b.left),
           static_cast<float>(b.top), depth, static_cast<float>(b.right - b.left),
           static_cast<float>(b.bottom - b.top), false});
       surfaces.push_back({texture, depth, frame.priorities[4], static_cast<unsigned>(i + 1), b, false,
-          height_scale, false, false, sprite_blend});
+          height_scale, false, false, sprite_blend, voxel, extrusion_depth});
     }
   }
 
@@ -202,7 +214,40 @@ HdPreview make_hd_preview(const HdFrame& frame, const scene::Scene& scene, float
       }
       preview.draws.push_back(shadow);
     }
-    preview.draws.push_back(draw);
+    if(surface.voxel && surface.tag != 0) {
+      const int bw = bounds.right - bounds.left;
+      const int bh = bounds.bottom - bounds.top;
+      if(bw > 0 && bh > 0 && bw <= 64 && bh <= 64) {
+        const auto mw = static_cast<std::uint32_t>(bw);
+        const auto mh = static_cast<std::uint32_t>(bh);
+        std::vector<std::uint8_t> mask(static_cast<std::size_t>(mw) * mh, 0u);
+        for(std::uint32_t gy = 0u; gy < mh; ++gy) {
+          const int py = bounds.top + static_cast<int>(gy);
+          for(std::uint32_t gx = 0u; gx < mw; ++gx) {
+            const int px = bounds.left + static_cast<int>(gx);
+            if((frame.sprites[static_cast<std::size_t>(py) * width + px] >> 24) == surface.tag) {
+              mask[static_cast<std::size_t>(gy) * mw + gx] = 1u;
+            }
+          }
+        }
+        const double x0 = draw.vertices[0].x, x1 = draw.vertices[2].x;
+        const double y_bottom = draw.vertices[0].y, y_top = draw.vertices[2].y;
+        const float z_center = draw.vertices[0].z;
+        const float default_thickness = static_cast<float>(std::clamp(std::min(x1 - x0, y_top - y_bottom), 0.002, 2.0));
+        const float thickness = surface.extrusion_depth > 0.0f ? surface.extrusion_depth : default_thickness;
+        auto mesh = renderer::extrude_voxel_grid(mask, mw, mh, thickness);
+        for(auto& v : mesh.vertices) {
+          v.x = zero_neg_zero(static_cast<float>(std::lerp(x0, x1, v.x + 0.5)));
+          v.y = zero_neg_zero(static_cast<float>(std::lerp(y_bottom, y_top, v.y + 0.5)));
+          v.z = zero_neg_zero(z_center + v.z);
+          v.u = (bounds.left + (bounds.right - bounds.left) * v.u) / width;
+          v.v = (bounds.top + (bounds.bottom - bounds.top) * v.v) / height;
+        }
+        draw.mesh_vertices = std::move(mesh.vertices);
+        draw.mesh_indices = std::move(mesh.indices);
+      }
+    }
+    preview.draws.push_back(std::move(draw));
   }
   return preview;
 }

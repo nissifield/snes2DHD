@@ -30,6 +30,7 @@ struct SpriteRule {
   RenderMode mode = RenderMode::Flat;
   float depth_bias = 0.0f;
   float height_scale = 1.0f;
+  float extrusion_depth = 0.0f;
 
   bool operator==(const SpriteRule&) const = default;
 };
