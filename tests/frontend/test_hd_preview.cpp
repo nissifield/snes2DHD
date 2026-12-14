@@ -101,11 +101,64 @@ int check_stock_backgrounds() {
   return 0;
 }
 
+int check_overlay_backgrounds() {
+  using namespace snes2dhd;
+  constexpr unsigned size = 32;
+  FrameState state;
+  state.width = state.height = size;
+  state.reg_writes = {{0, 0x05, 0}, {0, 0x2c, 0x07}};
+  HdFrame frame;
+  frame.valid = true;
+  frame.width = frame.height = size;
+  frame.backdrop.resize(size * size, 0xff000000u);
+  frame.backgrounds[0].resize(size * size, 0xff224466u);
+  frame.backgrounds[2].resize(size * size, 0xffabcdefu);
+  frame.priorities[0] = 1;
+  frame.priorities[2] = 3;
+
+  profile::Profile profile;
+  auto& rule = profile.scenes.emplace_back();
+  rule.layers = {
+    {0, profile::RenderMode::Flat, 0.5f, 20.0f, false},
+    {2, profile::RenderMode::Stock2D, -2.0f, 35.0f, true},
+  };
+  const auto scene = scene::build_scene(state, profile);
+  if(scene.is_stock_2d) return fail("overlay scene must remain HD");
+  constexpr float aspect = 4.0f / 3.0f;
+  const auto preview = detail::make_hd_preview(frame, scene, aspect);
+  if(preview.draws.size() != 3 || preview.textures.size() != 3)
+    return fail("overlay BG layer must not trigger whole-frame stock fallback");
+  const auto overlay_it = std::find_if(preview.draws.begin(), preview.draws.end(),
+      [](const auto& d) { return d.overlay; });
+  if(overlay_it == preview.draws.end()) return fail("expected an overlay draw");
+  if(overlay_it->shadow || overlay_it->sprite_tag != 0 || overlay_it->repeat)
+    return fail("overlay draw must be unshadowed, untagged, and non-repeating");
+  if(preview.textures[overlay_it->texture].pixels.data() != frame.backgrounds[2].data())
+    return fail("overlay draw must bind the overlay BG texture");
+  const std::array<renderer::Vertex, 4> expected{{
+    {-1.0f, -1.0f, 0.0f, 0.0f, 1.0f, 0.0f, 0.0f, 1.0f},
+    { 1.0f, -1.0f, 0.0f, 1.0f, 1.0f, 0.0f, 0.0f, 1.0f},
+    { 1.0f,  1.0f, 0.0f, 1.0f, 0.0f, 0.0f, 0.0f, 1.0f},
+    {-1.0f,  1.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 1.0f},
+  }};
+  if(overlay_it->vertices != expected)
+    return fail("overlay draw must be a flat, un-tilted, depth-0 screen-space NDC quad");
+  if(std::any_of(preview.draws.begin(), preview.draws.end(), [](const auto& d) { return d.shadow; }))
+    return fail("overlay BG layer must never emit a shadow draw");
+
+  if(!detail::make_hd_preview(frame, scene::build_scene(state, std::nullopt), aspect).draws.empty())
+    return fail("is_stock_2d parity must remain empty preview");
+
+  std::puts("hd_preview: overlay_background=ok");
+  return 0;
+}
+
 }  // namespace
 
 int main() {
   using namespace snes2dhd;
   if(check_stock_backgrounds()) return 1;
+  if(check_overlay_backgrounds()) return 1;
   constexpr unsigned size = 32;
   FrameState state;
   state.width = state.height = size;

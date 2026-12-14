@@ -442,6 +442,31 @@ auto main() -> int {
     }
   }
 
+  // 9. Overlay flag propagates from LayerRule to Plane without affecting stock-2D fallback.
+  {
+    profile::Profile p;
+    p.game_id = "synthetic-overlay";
+    p.rom_sha256 = {std::string(64, '0')};
+    profile::SceneRule sr;
+    sr.id = "hud";
+    sr.layers = {
+      profile::LayerRule{0, profile::RenderMode::Flat, 0.5f, 15.0f, false},
+      profile::LayerRule{2, profile::RenderMode::Stock2D, -1.0f, 10.0f, true},
+    };
+    p.scenes = {sr};
+
+    FrameState frame;
+    const Scene hd = build_scene(frame, p);
+    check("overlay: !is_stock_2d", !hd.is_stock_2d);
+    check("overlay: 2 planes", hd.planes.size() == 2);
+    if(hd.planes.size() == 2) {
+      check("overlay: plane 0 non-overlay", hd.planes[0] == Plane{0, 0.5f, 15.0f, false, false});
+      check("overlay: plane 2 overlay propagated", hd.planes[1] == Plane{2, -1.0f, 10.0f, true, true});
+    }
+    const Scene stock = build_scene(frame, std::nullopt);
+    check("overlay: stock_2d parity unchanged", stock.is_stock_2d && stock.planes.size() == 1 && !stock.planes[0].overlay);
+  }
+
   if(failures) {
     std::fprintf(stderr, "scene_builder: %d failure(s)\n", failures);
     return 1;

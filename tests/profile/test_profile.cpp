@@ -49,8 +49,8 @@ auto main() -> int {
           "camera": { "fov_deg": 42.5, "pitch_deg": 30.0, "distance": 14.5 },
           "light": { "ambient": 0.45, "dir_x": -0.2, "dir_y": -0.9, "dir_z": 0.4, "bloom": 0.35, "dof": 0.25 },
           "layers": [
-            { "layer": 0, "mode": "flat", "depth": 0.0, "tilt_deg": 15.0 },
-            { "layer": 2, "mode": "voxel", "depth": -3.5, "tilt_deg": 0.0 }
+            { "layer": 0, "mode": "flat", "depth": 0.0, "tilt_deg": 15.0, "overlay": false },
+            { "layer": 2, "mode": "voxel", "depth": -3.5, "tilt_deg": 0.0, "overlay": true }
           ],
           "sprites": [
             { "tile_hash": "a1b2c3d4e5f60708", "mode": "voxel", "depth_bias": 0.25, "height_scale": 1.75 }
@@ -94,8 +94,8 @@ auto main() -> int {
       check("scene0 bloom", approx(s0.light.bloom, 0.35f));
       check("scene0 dof", approx(s0.light.dof, 0.25f));
       check("scene0 layers count", s0.layers.size() == 2);
-      check("scene0 layer0", s0.layers[0].layer == 0 && s0.layers[0].mode == RenderMode::Flat && approx(s0.layers[0].tilt_deg, 15.0f));
-      check("scene0 layer2", s0.layers[1].layer == 2 && s0.layers[1].mode == RenderMode::Voxel && approx(s0.layers[1].depth, -3.5f));
+      check("scene0 layer0", s0.layers[0].layer == 0 && s0.layers[0].mode == RenderMode::Flat && approx(s0.layers[0].tilt_deg, 15.0f) && !s0.layers[0].overlay);
+      check("scene0 layer2", s0.layers[1].layer == 2 && s0.layers[1].mode == RenderMode::Voxel && approx(s0.layers[1].depth, -3.5f) && s0.layers[1].overlay);
       check("scene0 sprites count", s0.sprites.size() == 1);
       check("scene0 sprite mode", s0.sprites[0].mode == RenderMode::Voxel && approx(s0.sprites[0].height_scale, 1.75f));
 
@@ -103,7 +103,7 @@ auto main() -> int {
       check("scene1 no selector", !s1.has_selector);
       check("scene1 default camera", approx(s1.camera.fov_deg, 35.0f) && approx(s1.camera.distance, 10.0f));
       check("scene1 default light", approx(s1.light.ambient, 0.65f));
-      check("scene1 layer1 default mode Stock2D", s1.layers[0].mode == RenderMode::Stock2D);
+      check("scene1 layer1 default mode Stock2D", s1.layers[0].mode == RenderMode::Stock2D && !s1.layers[0].overlay);
       check("scene1 sprite default mode Flat", s1.sprites[0].mode == RenderMode::Flat);
     }
   }
@@ -165,6 +165,8 @@ auto main() -> int {
   expect_rejected("reject non-hex rom_sha256", std::string(R"({"schema_version":1,"game_id":"g","rom_sha256":[")") + std::string(63, '0') + R"(z"]})");
   expect_rejected("reject layer < 0", valid_prefix + R"("scenes":[{"id":"s","layers":[{"layer":-1}]}]})");
   expect_rejected("reject layer > 3", valid_prefix + R"("scenes":[{"id":"s","layers":[{"layer":4}]}]})");
+  expect_rejected("reject non-boolean overlay string", valid_prefix + R"("scenes":[{"id":"s","layers":[{"layer":0,"overlay":"true"}]}]})");
+  expect_rejected("reject non-boolean overlay int", valid_prefix + R"("scenes":[{"id":"s","layers":[{"layer":0,"overlay":1}]}]})");
   expect_rejected("reject fov_deg < 5", valid_prefix + R"("scenes":[{"id":"s","camera":{"fov_deg":4.9}}]})");
   expect_rejected("reject fov_deg > 120", valid_prefix + R"("scenes":[{"id":"s","camera":{"fov_deg":120.1}}]})");
   expect_rejected("reject distance <= 0", valid_prefix + R"("scenes":[{"id":"s","camera":{"distance":0.0}}]})");

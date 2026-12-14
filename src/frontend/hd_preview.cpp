@@ -27,6 +27,7 @@ struct Surface {
   Bounds bounds;
   bool ground = false;
   float height_scale = 1.0f;
+  bool overlay = false;
 };
 
 auto safe_depth(float value) -> float {
@@ -65,21 +66,26 @@ HdPreview make_hd_preview(const HdFrame& frame, const scene::Scene& scene, float
     if(frame.priorities[layer] == 0 || frame.backgrounds[layer].size() != area) continue;
     const auto rule = std::find_if(scene.planes.begin(), scene.planes.end(),
         [=](const scene::Plane& plane) { return plane.layer == layer; });
-    if(rule != scene.planes.end() && rule->stock_2d) {
+    const bool overlay = rule != scene.planes.end() && rule->overlay;
+    if(rule != scene.planes.end() && rule->stock_2d && !overlay) {
       // shortcut: shared HD camera/effects require whole-frame stock until per-layer compositing exists.
       if(std::any_of(frame.backgrounds[layer].begin(), frame.backgrounds[layer].end(),
           [](std::uint32_t pixel) { return (pixel >> 24) != 0; })) return {};
       continue;
     }
     auto plane = rule != scene.planes.end() ? *rule : scene::Plane{layer};
-    const bool ground = layer == 0 && frame.mode7;
+    if(overlay) {
+      plane.depth = 0.0f;
+      plane.tilt_deg = 0.0f;
+    }
+    const bool ground = !overlay && layer == 0 && frame.mode7;
     const bool has_map = ground && frame.mode7_map.size() == 1024u * 1024u && scene.mode7.has_value();
     if(ground && plane.tilt_deg == 0.0f) plane.tilt_deg = 60.0f;
     plane.depth = safe_depth(plane.depth + (has_map ? 0.8f : 0.0f));
     geometry.planes.push_back(plane);
     const auto texture = has_map ? add_texture(frame.mode7_map, 1024, 1024)
                                  : add_texture(frame.backgrounds[layer], width, height);
-    surfaces.push_back({texture, plane.depth, frame.priorities[layer], 0, full, has_map});
+    surfaces.push_back({texture, plane.depth, frame.priorities[layer], 0, full, has_map, 1.0f, overlay});
   }
 
   if(frame.sprites.size() == area && frame.priorities[4] != 0) {
@@ -130,11 +136,13 @@ HdPreview make_hd_preview(const HdFrame& frame, const scene::Scene& scene, float
   for(const auto i : order) {
     const auto& surface = surfaces[i];
     const auto& bounds = surface.bounds;
-    renderer::PreviewDraw draw{.vertices = {}, .texture = surface.texture, .sprite_tag = surface.tag};
+    renderer::PreviewDraw draw{.vertices = {}, .texture = surface.texture, .sprite_tag = surface.tag,
+        .overlay = surface.overlay};
     std::copy_n(batch.vertices.begin() + i * 4, 4, draw.vertices.begin());
     const float bottom = draw.vertices.front().y;
     for(auto& v : draw.vertices) {
-      v.x *= aspect;
+      // Overlay quads draw in screen-space NDC with identity view_proj; keep [-1, 1] x-bounds unscaled.
+      if(!surface.overlay) v.x *= aspect;
       if(surface.height_scale != 1.0f) {
         constexpr double max_world_height = 10000.0;
         const double offset = static_cast<double>(v.y - bottom) * surface.height_scale;

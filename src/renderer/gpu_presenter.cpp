@@ -35,13 +35,18 @@ auto shader(SDL_GPUDevice* device, std::span<const std::uint32_t> code, SDL_GPUS
   return SDL_CreateGPUShader(device, &info);
 }
 
+enum class PipelineKind { Scene, Shadow, Post, Overlay };
+
 auto pipeline(SDL_GPUDevice* device, SDL_GPUTextureFormat swapchain_format,
-              bool scene, SDL_GPUTextureFormat stencil_format, bool shadow = false) -> SDL_GPUGraphicsPipeline* {
-  SDL_GPUShader* vert = scene ? shader(device, shaders::SceneVertex, SDL_GPU_SHADERSTAGE_VERTEX, 0, 1)
-                             : shader(device, shaders::PostVertex, SDL_GPU_SHADERSTAGE_VERTEX, 0, 0);
+              PipelineKind kind, SDL_GPUTextureFormat stencil_format) -> SDL_GPUGraphicsPipeline* {
+  const bool uses_scene_shaders = kind != PipelineKind::Post;
+  const bool is_scene_pass = kind == PipelineKind::Scene || kind == PipelineKind::Shadow;
+  const bool shadow = kind == PipelineKind::Shadow;
+  SDL_GPUShader* vert = uses_scene_shaders ? shader(device, shaders::SceneVertex, SDL_GPU_SHADERSTAGE_VERTEX, 0, 1)
+                                           : shader(device, shaders::PostVertex, SDL_GPU_SHADERSTAGE_VERTEX, 0, 0);
   if(!vert) return nullptr;
-  SDL_GPUShader* frag = scene ? shader(device, shaders::SceneFragment, SDL_GPU_SHADERSTAGE_FRAGMENT, 1, 1)
-                             : shader(device, shaders::PostFragment, SDL_GPU_SHADERSTAGE_FRAGMENT, 2, 1);
+  SDL_GPUShader* frag = uses_scene_shaders ? shader(device, shaders::SceneFragment, SDL_GPU_SHADERSTAGE_FRAGMENT, 1, 1)
+                                           : shader(device, shaders::PostFragment, SDL_GPU_SHADERSTAGE_FRAGMENT, 2, 1);
   if(!frag) {
     SDL_ReleaseGPUShader(device, vert);
     return nullptr;
@@ -54,10 +59,10 @@ auto pipeline(SDL_GPUDevice* device, SDL_GPUTextureFormat swapchain_format,
     {2, 0, SDL_GPU_VERTEXELEMENTFORMAT_FLOAT3, offsetof(Vertex, nx)},
   };
   SDL_GPUColorTargetDescription targets[2]{};
-  targets[0].format = scene ? ColorFormat : swapchain_format;
+  targets[0].format = is_scene_pass ? ColorFormat : swapchain_format;
   targets[1].format = DepthFormat;
   targets[1].blend_state.enable_color_write_mask = shadow;
-  if(scene) {
+  if(uses_scene_shaders) {
     auto& blend = targets[0].blend_state;
     blend.src_color_blendfactor = SDL_GPU_BLENDFACTOR_SRC_ALPHA;
     blend.dst_color_blendfactor = SDL_GPU_BLENDFACTOR_ONE_MINUS_SRC_ALPHA;
@@ -71,7 +76,7 @@ auto pipeline(SDL_GPUDevice* device, SDL_GPUTextureFormat swapchain_format,
   SDL_GPUGraphicsPipelineCreateInfo info{};
   info.vertex_shader = vert;
   info.fragment_shader = frag;
-  if(scene) info.vertex_input_state = {&vertex_buffer, 1, attributes, 3};
+  if(uses_scene_shaders) info.vertex_input_state = {&vertex_buffer, 1, attributes, 3};
   info.primitive_type = SDL_GPU_PRIMITIVETYPE_TRIANGLELIST;
   info.rasterizer_state.fill_mode = SDL_GPU_FILLMODE_FILL;
   info.rasterizer_state.cull_mode = SDL_GPU_CULLMODE_NONE;
@@ -79,8 +84,8 @@ auto pipeline(SDL_GPUDevice* device, SDL_GPUTextureFormat swapchain_format,
   info.rasterizer_state.enable_depth_clip = true;
   info.multisample_state.sample_count = SDL_GPU_SAMPLECOUNT_1;
   info.target_info.color_target_descriptions = targets;
-  info.target_info.num_color_targets = scene ? 2 : 1;
-  if(scene) {
+  info.target_info.num_color_targets = is_scene_pass ? 2 : 1;
+  if(is_scene_pass) {
     info.target_info.depth_stencil_format = stencil_format;
     info.target_info.has_depth_stencil_target = true;
     auto& stencil = info.depth_stencil_state;
@@ -145,6 +150,7 @@ struct GpuPresenter::State {
   SDL_GPUGraphicsPipeline* scene_pipeline = nullptr;
   SDL_GPUGraphicsPipeline* shadow_pipeline = nullptr;
   SDL_GPUGraphicsPipeline* post_pipeline = nullptr;
+  SDL_GPUGraphicsPipeline* overlay_pipeline = nullptr;
   SDL_GPUSampler* sampler = nullptr;
   SDL_GPUBuffer* vertex_buffer = nullptr;
   SDL_GPUBuffer* index_buffer = nullptr;
@@ -170,6 +176,7 @@ struct GpuPresenter::State {
     SDL_ReleaseGPUBuffer(device, index_buffer);
     SDL_ReleaseGPUTransferBuffer(device, upload);
     SDL_ReleaseGPUSampler(device, sampler);
+    SDL_ReleaseGPUGraphicsPipeline(device, overlay_pipeline);
     SDL_ReleaseGPUGraphicsPipeline(device, post_pipeline);
     SDL_ReleaseGPUGraphicsPipeline(device, shadow_pipeline);
     SDL_ReleaseGPUGraphicsPipeline(device, scene_pipeline);
@@ -255,12 +262,14 @@ bool GpuPresenter::init(SDL_Window* window) {
   state->stencil_format = SDL_GPUTextureSupportsFormat(state->device, SDL_GPU_TEXTUREFORMAT_D24_UNORM_S8_UINT,
       SDL_GPU_TEXTURETYPE_2D, SDL_GPU_TEXTUREUSAGE_DEPTH_STENCIL_TARGET)
       ? SDL_GPU_TEXTUREFORMAT_D24_UNORM_S8_UINT : SDL_GPU_TEXTUREFORMAT_D32_FLOAT_S8_UINT;
-  state->scene_pipeline = pipeline(state->device, format, true, state->stencil_format);
+  state->scene_pipeline = pipeline(state->device, format, PipelineKind::Scene, state->stencil_format);
   if(!state->scene_pipeline) return fail("create scene pipeline");
-  state->shadow_pipeline = pipeline(state->device, format, true, state->stencil_format, true);
+  state->shadow_pipeline = pipeline(state->device, format, PipelineKind::Shadow, state->stencil_format);
   if(!state->shadow_pipeline) return fail("create shadow pipeline");
-  state->post_pipeline = pipeline(state->device, format, false, state->stencil_format);
+  state->post_pipeline = pipeline(state->device, format, PipelineKind::Post, state->stencil_format);
   if(!state->post_pipeline) return fail("create post-processing pipeline");
+  state->overlay_pipeline = pipeline(state->device, format, PipelineKind::Overlay, state->stencil_format);
+  if(!state->overlay_pipeline) return fail("create overlay pipeline");
 
   SDL_GPUSamplerCreateInfo sampler{};
   sampler.min_filter = SDL_GPU_FILTER_NEAREST;
@@ -372,6 +381,7 @@ bool GpuPresenter::present(std::span<const PreviewTexture> textures, std::span<c
   const float ambient = bounded(lighting.ambient, 1.0f, 1.0f);
   for(std::size_t i = 0; i < draws.size(); ++i) {
     const auto& draw = draws[i];
+    if(draw.overlay) continue;
     auto* next = hd && draw.shadow ? s.shadow_pipeline : s.scene_pipeline;
     if(next != active_pipeline) {
       active_pipeline = next;
@@ -411,6 +421,26 @@ bool GpuPresenter::present(std::span<const PreviewTexture> textures, std::span<c
                            bounded(lighting.tilt_shift, 1.0f), hd ? 1.0f : 0.0f};
   SDL_PushGPUFragmentUniformData(cmd, 0, effects, sizeof(effects));
   SDL_DrawGPUPrimitives(pass, 3, 1, 0, 0);
+  bool overlay_bound = false;
+  for(std::size_t i = 0; i < draws.size(); ++i) {
+    const auto& draw = draws[i];
+    if(!draw.overlay) continue;
+    if(!overlay_bound) {
+      overlay_bound = true;
+      SDL_BindGPUGraphicsPipeline(pass, s.overlay_pipeline);
+      SDL_BindGPUIndexBuffer(pass, &index_binding, SDL_GPU_INDEXELEMENTSIZE_16BIT);
+      constexpr Mat4 identity{{1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1}};
+      SDL_PushGPUVertexUniformData(cmd, 0, &identity, sizeof(identity));
+    }
+    const SDL_GPUBufferBinding vertex_binding{s.vertex_buffer, static_cast<Uint32>(i * quad_bytes)};
+    SDL_BindGPUVertexBuffers(pass, 0, &vertex_binding, 1);
+    const SDL_GPUTextureSamplerBinding image{s.images[draw.texture].texture, s.sampler};
+    SDL_BindGPUFragmentSamplers(pass, 0, &image, 1);
+    // Full ambient (1.0) with flags.z=1.0 keeps unattenuated RGB while discarding transparent overlay pixels.
+    const float uniforms[] = {1.0f, 0.0f, 0.0f, -1.0f, 0.0f, 0.0f, 1.0f, 0.0f};
+    SDL_PushGPUFragmentUniformData(cmd, 0, uniforms, sizeof(uniforms));
+    SDL_DrawGPUIndexedPrimitives(pass, static_cast<Uint32>(QuadIndices.size()), 1, 0, 0, 0);
+  }
   SDL_EndGPURenderPass(pass);
   return SDL_SubmitGPUCommandBuffer(cmd) || fail("submit GPU preview");
 }

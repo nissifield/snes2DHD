@@ -23,6 +23,7 @@ struct PreviewDraw {
   unsigned sprite_tag = 0;
   bool shadow = false;
   bool repeat = false;
+  bool overlay = false;
 };
 
 class GpuPresenter {

@@ -73,7 +73,8 @@
         "layer": { "type": "integer", "minimum": 0, "maximum": 3 },
         "mode": { "$ref": "#/$defs/mode" },
         "depth": { "$ref": "#/$defs/float32" },
-        "tilt_deg": { "$ref": "#/$defs/angle" }
+        "tilt_deg": { "$ref": "#/$defs/angle" },
+        "overlay": { "type": "boolean" }
       }
     },
     "sprite": {

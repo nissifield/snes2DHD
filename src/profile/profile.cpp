@@ -492,6 +492,13 @@ auto parse_layer(const JsonValue& v, const std::string& ctx, LayerRule& out,
       if(!read_float(val, ctx + ".depth", kLowestFloat, kMaxFloat, true, out.depth, error)) return false;
     } else if(key == "tilt_deg") {
       if(!read_float(val, ctx + ".tilt_deg", -90.0f, 90.0f, true, out.tilt_deg, error)) return false;
+    } else if(key == "overlay") {
+      const auto* b = std::get_if<bool>(&val.data);
+      if(!b) {
+        error = ctx + ".overlay must be a boolean";
+        return false;
+      }
+      out.overlay = *b;
     } else {
       warnings.push_back(ctx + ": unknown key '" + key + "' ignored");
     }

@@ -19,6 +19,7 @@ struct LayerRule {
   RenderMode mode = RenderMode::Stock2D;
   float depth = 0.0f;
   float tilt_deg = 0.0f;
+  bool overlay = false;
 
   bool operator==(const LayerRule&) const = default;
 };
