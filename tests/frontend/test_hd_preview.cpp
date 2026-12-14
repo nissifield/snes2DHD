@@ -207,6 +207,66 @@ int check_shadow_receivers() {
   return 0;
 }
 
+int check_mode7_hdma_override() {
+  using namespace snes2dhd;
+  constexpr unsigned size = 32;
+  FrameState state;
+  state.width = state.height = size;
+  state.reg_writes = {{0, 0x05, 7}, {0, 0x2c, 3}};
+
+  HdFrame frame;
+  frame.valid = true;
+  frame.mode7 = true;
+  frame.mode7_raster_changed = true;
+  frame.mode7_start_line = 0;
+  frame.width = frame.height = size;
+  frame.backdrop.resize(size * size, 0xff204080u);
+  frame.backgrounds[0].resize(size * size, 0xff408040u);
+  frame.backgrounds[1].resize(size * size, 0xff60a0e0u);
+  frame.mode7_map.resize(1024u * 1024u, 0xff654321u);
+  frame.priorities = {1, 2, 0, 0, 0};
+
+  profile::Profile profile;
+  auto& rule = profile.scenes.emplace_back();
+  rule.id = "overworld";
+  rule.layers = {
+    {0, profile::RenderMode::Flat, 0.25f, 30.0f},
+    {1, profile::RenderMode::Flat, 0.5f, 0.0f},
+  };
+
+  // Default (mode7_hdma_override == false): HDMA raster change falls back to stock 2D.
+  const auto fallback = detail::make_hd_preview(frame, scene::build_scene(state, profile), 1.0f);
+  if(!fallback.draws.empty() || !fallback.textures.empty())
+    return fail("mode7_raster_changed without hdma_override must select stock 2D fallback");
+
+  // Opt-in (mode7_hdma_override == true): renders 3D Mode 7 ground plane.
+  rule.mode7_hdma_override = true;
+  const auto override_preview = detail::make_hd_preview(frame, scene::build_scene(state, profile), 1.0f);
+  const auto ground = std::find_if(override_preview.draws.begin(), override_preview.draws.end(),
+      [](const auto& d) { return d.repeat; });
+  if(override_preview.draws.size() != 3 || ground == override_preview.draws.end() ||
+      override_preview.textures[ground->texture].pixels.data() != frame.mode7_map.data() ||
+      ground->vertices[0].z == ground->vertices[2].z)
+    return fail("mode7_hdma_override must render projected 3D Mode 7 ground plane");
+
+  // Horizon split (mode7_start_line > 0): preserves backdrop/sky and renders Mode 7 ground when opted in.
+  frame.mode7_start_line = 12;
+  const auto horizon = detail::make_hd_preview(frame, scene::build_scene(state, profile), 1.0f);
+  if(horizon.draws.size() != 3 || std::none_of(horizon.draws.begin(), horizon.draws.end(),
+      [](const auto& d) { return d.repeat; }))
+    return fail("horizon split with mode7_hdma_override must render 3D Mode 7 ground plane");
+
+  rule.mode7_hdma_override = false;
+  if(!detail::make_hd_preview(frame, scene::build_scene(state, profile), 1.0f).draws.empty())
+    return fail("horizon split without mode7_hdma_override must select stock 2D fallback");
+
+  if(!detail::make_hd_preview(frame, scene::build_scene(state, std::nullopt), 1.0f).draws.empty())
+    return fail("stock 2D scene must still return empty preview for Mode 7 HDMA");
+
+  std::puts("hd_preview: mode7_hdma_override=ok");
+  return 0;
+}
+
 }  // namespace
 
 int main() {
@@ -214,6 +274,7 @@ int main() {
   if(check_stock_backgrounds()) return 1;
   if(check_overlay_backgrounds()) return 1;
   if(check_shadow_receivers()) return 1;
+  if(check_mode7_hdma_override()) return 1;
   constexpr unsigned size = 32;
   FrameState state;
   state.width = state.height = size;

@@ -87,22 +87,22 @@ MODE7_REGISTERS = {
 }
 
 
-def build_mode7_rom(raster=None, motion=False):
+def build_mode7_rom(raster=None, motion=False, split=None):
     # Make a two-color checker with a bright grid, using the Mode 7 low/high VRAM byte lanes.
     floor = bytes(3 if x == 0 or y == 0 else index for index in (1, 2) for y in range(8) for x in range(8))
     floor_map = bytes(((x // 4) + (y // 4)) & 1 for y in range(128) for x in range(128))
     code = bytearray((0x78, 0x18, 0xFB))
     store(code, 0x2100, 0x80)
-    store(code, 0x2105, 7)
+    store(code, 0x2105, 0 if split == "horizon" else 7)
     dma_to_vram(code, 0x9000, 0, len(floor_map), interleaved=False)
     dma_to_vram(code, 0x8200, 0, len(floor), interleaved=False, high_byte=True)
     load_palette(code, ((0, 1, 3, 6), (1, 3, 12, 13), (2, 1, 7, 10), (3, 10, 24, 22)))
     for address, value, _ in MODE7_REGISTERS.values():
-        if not raster and not motion and address in (0x211B, 0x211E):
+        if not raster and not motion and not split and address in (0x211B, 0x211E):
             value = 256
         store(code, address, value & 255)
         store(code, address, value >> 8)
-    store(code, 0x212C, 1)
+    store(code, 0x212C, 2 if split == "horizon" else 1)
     payloads = [(0x200, floor), (0x1000, floor_map)]
     if raster:
         address, initial, changed = MODE7_REGISTERS["a" if raster == "unchanged" else raster]
@@ -114,10 +114,33 @@ def build_mode7_rom(raster=None, motion=False):
         for register, value in ((0x4310, 2), (0x4311, address & 255), (0x4312, 0),
                                 (0x4313, 0xD0), (0x4314, 0), (0x420C, 2)):
             store(code, register, value)
+    elif split == "horizon":
+        # Top 64 scanlines in Mode 0 (BG2 sky), bottom scanlines in Mode 7 (BG1 ground).
+        payloads.append((0x5000, bytes((64, 0, 64, 7, 0))))
+        payloads.append((0x5020, bytes((64, 2, 64, 1, 0))))
+        for register, value in ((0x4310, 0), (0x4311, 0x05), (0x4312, 0x00), (0x4313, 0xD0), (0x4314, 0),
+                                (0x4320, 0), (0x4321, 0x2C), (0x4322, 0x20), (0x4323, 0xD0), (0x4324, 0),
+                                (0x420C, 6)):
+            store(code, register, value)
+    elif split == "exit":
+        # Top 64 scanlines in Mode 7, then exit to Mode 0 mid-frame (must be rejected).
+        payloads.append((0x5000, bytes((64, 7, 64, 0, 0))))
+        for register, value in ((0x4310, 0), (0x4311, 0x05), (0x4312, 0x00), (0x4313, 0xD0), (0x4314, 0),
+                                (0x420C, 2)):
+            store(code, register, value)
     # Change scroll only in VBlank, so each visible frame still has one transform.
-    loop = bytes((0xAD, 0x12, 0x42, 0x10, 0xFB,  # wait for VBlank
-                  0xE6, 0x00, 0xA5, 0x00, 0x8D, 0x0D, 0x21, 0x9C, 0x0D, 0x21,
-                  0xAD, 0x12, 0x42, 0x30, 0xFB, 0x80, 0xEA)) if motion else None
+    if motion:
+        loop = bytes((0xAD, 0x12, 0x42, 0x10, 0xFB,  # wait for VBlank
+                      0xE6, 0x00, 0xA5, 0x00, 0x8D, 0x0D, 0x21, 0x9C, 0x0D, 0x21,
+                      0xAD, 0x12, 0x42, 0x30, 0xFB, 0x80, 0xEA))
+    elif split == "horizon":
+        # Toggle Mode 7 tilemap entry (0,0) in VBlank to verify Mode 7 map cache refreshes across frames.
+        loop = bytes((0xAD, 0x12, 0x42, 0x10, 0xFB,
+                      0xE6, 0x00, 0xA5, 0x00, 0x29, 0x01,
+                      0x9C, 0x15, 0x21, 0x9C, 0x16, 0x21, 0x9C, 0x17, 0x21, 0x8D, 0x18, 0x21,
+                      0xAD, 0x12, 0x42, 0x30, 0xFB, 0x80, 0xE2))
+    else:
+        loop = None
     return pack_rom(code, payloads, b"SNES2DHD M2 MODE 7", loop=loop)
 
 
@@ -147,9 +170,11 @@ def main():
     variant.add_argument("--mode7-raster", choices=(*MODE7_REGISTERS, "unchanged"),
                          help="change this Mode 7 register after 64 lines (or rewrite its initial value)")
     variant.add_argument("--mode7-motion", action="store_true", help="change Mode 7 scroll between frames")
+    variant.add_argument("--mode7-split", choices=("horizon", "exit"),
+                         help="switch between Mode 0 and Mode 7 at scanline 64")
     args = parser.parse_args()
-    mode7 = args.mode7 or args.mode7_raster or args.mode7_motion
-    rom = build_mode7_rom(args.mode7_raster, args.mode7_motion) if mode7 else build_mode0_rom()
+    mode7 = args.mode7 or args.mode7_raster or args.mode7_motion or args.mode7_split
+    rom = build_mode7_rom(args.mode7_raster, args.mode7_motion, args.mode7_split) if mode7 else build_mode0_rom()
     profile = {
         "schema_version": 1,
         "game_id": "snes2dhd-synthetic-mode7" if mode7 else "snes2dhd-synthetic-preview",

@@ -524,6 +524,29 @@ auto main() -> int {
     check("wram_match: stock_2d parity unchanged", build_scene(frame, std::nullopt).is_stock_2d);
   }
 
+  // 12. mode7_hdma_override propagates from SceneRule to Mode7GroundPlane (default false, stock_2d nullopt).
+  {
+    profile::Profile p;
+    p.game_id = "synthetic-mode7-hdma-override";
+    p.rom_sha256 = {std::string(64, '0')};
+    profile::SceneRule sr;
+    sr.id = "overworld";
+    sr.layers = {profile::LayerRule{0, profile::RenderMode::Flat, 0.0f, 30.0f}};
+    p.scenes = {sr};
+
+    FrameState frame;
+    frame.reg_writes.push_back({0, 0x05, 0x07});
+    const Scene def = build_scene(frame, p);
+    check("mode7_hdma_override: default false", def.mode7.has_value() && !def.mode7->hdma_override);
+
+    p.scenes[0].mode7_hdma_override = true;
+    const Scene enabled = build_scene(frame, p);
+    check("mode7_hdma_override: propagates true", enabled.mode7.has_value() && enabled.mode7->hdma_override);
+
+    const Scene stock = build_scene(frame, std::nullopt);
+    check("mode7_hdma_override: stock_2d has no mode7", stock.is_stock_2d && !stock.mode7.has_value());
+  }
+
   if(failures) {
     std::fprintf(stderr, "scene_builder: %d failure(s)\n", failures);
     return 1;

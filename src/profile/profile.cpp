@@ -559,6 +559,7 @@ struct ScenePreset {
   LightPreset light;
   std::vector<LayerRule> layers;
   std::vector<SpriteRule> sprites;
+  bool mode7_hdma_override = false;
 };
 
 using PresetMap = std::unordered_map<std::string, ScenePreset>;
@@ -567,6 +568,7 @@ using PresetMap = std::unordered_map<std::string, ScenePreset>;
 auto parse_visual_field(std::string_view key, const JsonValue& val, const std::string& ctx,
                         CameraPreset& camera, LightPreset& light,
                         std::vector<LayerRule>& layers, std::vector<SpriteRule>& sprites,
+                        bool& mode7_hdma_override,
                         std::vector<std::string>& warnings, std::string& error, bool& ok) -> bool {
   if(key == "camera") {
     ok = parse_camera(val, ctx + ".camera", camera, warnings, error);
@@ -574,6 +576,12 @@ auto parse_visual_field(std::string_view key, const JsonValue& val, const std::s
   }
   if(key == "light") {
     ok = parse_light(val, ctx + ".light", light, warnings, error);
+    return true;
+  }
+  if(key == "mode7_hdma_override") {
+    const auto* b = std::get_if<bool>(&val.data);
+    if(!b) { error = ctx + ".mode7_hdma_override must be a boolean"; ok = false; return true; }
+    mode7_hdma_override = *b;
     return true;
   }
   if(key == "layers") {
@@ -620,7 +628,8 @@ auto parse_presets(const JsonValue& v, PresetMap& out,
     ScenePreset preset;
     for(const auto& [key, val] : *pobj) {
       bool ok = true;
-      if(parse_visual_field(key, val, ctx, preset.camera, preset.light, preset.layers, preset.sprites, warnings, error, ok)) {
+      if(parse_visual_field(key, val, ctx, preset.camera, preset.light, preset.layers, preset.sprites,
+                            preset.mode7_hdma_override, warnings, error, ok)) {
         if(!ok) return false;
       } else {
         warnings.push_back(ctx + ": unknown key '" + key + "' ignored");
@@ -684,6 +693,7 @@ auto parse_scene(const JsonValue& v, std::size_t index, const PresetMap& presets
     out.light = it->second.light;
     out.layers = it->second.layers;
     out.sprites = it->second.sprites;
+    out.mode7_hdma_override = it->second.mode7_hdma_override;
     break;
   }
 
@@ -710,7 +720,8 @@ auto parse_scene(const JsonValue& v, std::size_t index, const PresetMap& presets
     } else if(key == "wram_match") {
       if(!parse_wram_match(val, ctx + ".wram_match", out.wram_match, warnings, error)) return false;
       seen_wram_match = true;
-    } else if(parse_visual_field(key, val, ctx, out.camera, out.light, out.layers, out.sprites, warnings, error, ok)) {
+    } else if(parse_visual_field(key, val, ctx, out.camera, out.light, out.layers, out.sprites,
+                                 out.mode7_hdma_override, warnings, error, ok)) {
       if(!ok) return false;
     } else {
       warnings.push_back(ctx + ": unknown key '" + key + "' ignored");

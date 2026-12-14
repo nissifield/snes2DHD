@@ -69,6 +69,7 @@ struct SceneRule {
   LightPreset light;
   std::vector<LayerRule> layers;
   std::vector<SpriteRule> sprites;
+  bool mode7_hdma_override = false;
 
   bool operator==(const SceneRule&) const = default;
 };

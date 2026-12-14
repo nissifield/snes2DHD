@@ -207,11 +207,19 @@ foreach(parameter unchanged a b c d hoffset voffset hcenter vcenter)
   list(APPEND mode7_raster_roms ${CMAKE_BINARY_DIR}/m2-mode7-raster-${parameter}.sfc)
   list(APPEND mode7_raster_fixtures m2_mode7_raster_${parameter})
 endforeach()
+foreach(split horizon exit)
+  add_test(NAME make_m2_mode7_split_${split}
+    COMMAND Python3::Interpreter ${CMAKE_SOURCE_DIR}/tests/frontend/make_m2_demo_rom.py --mode7-split ${split}
+            ${CMAKE_BINARY_DIR}/m2-mode7-split-${split}.sfc ${CMAKE_BINARY_DIR}/m2-mode7-split-${split}.json
+  )
+  set_tests_properties(make_m2_mode7_split_${split} PROPERTIES FIXTURES_SETUP m2_mode7_split_${split})
+endforeach()
 add_test(NAME hd_frame
   COMMAND $<TARGET_FILE:test_hd_frame> ${CMAKE_BINARY_DIR}/m2-demo.sfc ${CMAKE_BINARY_DIR}/m2-mode7.sfc
           ${CMAKE_BINARY_DIR}/m2-mode7-motion.sfc ${mode7_raster_roms}
+          ${CMAKE_BINARY_DIR}/m2-mode7-split-horizon.sfc ${CMAKE_BINARY_DIR}/m2-mode7-split-exit.sfc
 )
-set_tests_properties(hd_frame PROPERTIES FIXTURES_REQUIRED "m2_demo;m2_mode7;m2_mode7_motion;${mode7_raster_fixtures}")
+set_tests_properties(hd_frame PROPERTIES FIXTURES_REQUIRED "m2_demo;m2_mode7;m2_mode7_motion;${mode7_raster_fixtures};m2_mode7_split_horizon;m2_mode7_split_exit")
 add_test(NAME hd_preview
   COMMAND $<TARGET_FILE:test_hd_preview>
 )

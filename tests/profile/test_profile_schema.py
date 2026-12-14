@@ -30,9 +30,10 @@ def main():
 
     valid_scene = {
         **profile,
-        "presets": {"town": {"camera": {"fov_deg": 40}, "light": {"ambient": 0.6}, "layers": [{"layer": 0, "mode": "flat"}]}},
+        "presets": {"town": {"camera": {"fov_deg": 40}, "light": {"ambient": 0.6},
+                             "layers": [{"layer": 0, "mode": "flat"}], "mode7_hdma_override": True}},
         "scenes": [
-            {"id": "synthetic", "wram_addr": 131071, "wram_value": 255,
+            {"id": "synthetic", "wram_addr": 131071, "wram_value": 255, "mode7_hdma_override": False,
              "layers": [{"layer": 0, "mode": "flat", "shadow_receiver": True},
                         {"layer": 1, "mode": "flat", "shadow_receiver": False},
                         {"layer": 2, "mode": "stock2d", "overlay": True}],
@@ -62,6 +63,8 @@ def main():
         "unknown-mode": (with_scene(layers=[{"layer": 0, "mode": "Flat"}]), "$.scenes[0].layers[0].mode"),
         "overlay-non-boolean": (with_scene(layers=[{"layer": 0, "overlay": "yes"}]), "$.scenes[0].layers[0].overlay"),
         "shadow-receiver-non-boolean": (with_scene(layers=[{"layer": 0, "shadow_receiver": "no"}]), "$.scenes[0].layers[0].shadow_receiver"),
+        "mode7-hdma-override-scene-non-boolean": (with_scene(mode7_hdma_override="yes"), "$.scenes[0].mode7_hdma_override"),
+        "mode7-hdma-override-preset-non-boolean": ({**profile, "presets": {"bad": {"mode7_hdma_override": 1}}}, "$.presets.bad.mode7_hdma_override"),
         "unknown-key": (with_scene(camera={"fov": 45}), "Additional properties are not allowed"),
         "camera-range": (with_scene(camera={"fov_deg": 121}), "$.scenes[0].camera.fov_deg"),
         "camera-distance-rounds-to-zero": (with_scene(camera={"distance": 1e-50}), "$.scenes[0].camera.distance"),

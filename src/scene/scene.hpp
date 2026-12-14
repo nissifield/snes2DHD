@@ -52,6 +52,7 @@ struct Mode7GroundPlane {
   std::uint8_t m7sel = 0;
   float depth = 0.0f;
   float tilt_deg = 0.0f;
+  bool hdma_override = false;
 
   bool operator==(const Mode7GroundPlane&) const = default;
 };

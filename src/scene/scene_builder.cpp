@@ -148,6 +148,7 @@ auto build_mode7(const profile::SceneRule& rule, const PpuState& ppu) -> std::op
   plane.scroll_x = decode_m7_signed13(ppu.m7hofs);
   plane.scroll_y = decode_m7_signed13(ppu.m7vofs);
   plane.m7sel = ppu.m7sel;
+  plane.hdma_override = rule.mode7_hdma_override;
   for(const auto& layer_rule : rule.layers) {
     if(layer_rule.layer == 0) {
       plane.depth = layer_rule.depth;

@@ -18,6 +18,8 @@ struct HdFrame {
   std::vector<std::uint32_t> mode7_map;  // Unprojected 1024 × 1024 texture when mode7 is true.
   std::array<unsigned, 5> priorities{};  // Highest visible priority: BG1..4, OBJ.
   bool mode7 = false;
+  bool mode7_raster_changed = false;
+  std::uint16_t mode7_start_line = 0;
   bool valid = false;
 };
 

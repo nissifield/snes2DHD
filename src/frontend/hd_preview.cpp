@@ -40,6 +40,11 @@ auto safe_depth(float value) -> float {
 HdPreview make_hd_preview(const HdFrame& frame, const scene::Scene& scene, float aspect) {
   HdPreview preview;
   if(!frame.valid || frame.width == 0 || frame.height == 0 || scene.is_stock_2d) return preview;
+  // Mid-frame Mode 7 HDMA ramps/horizon splits fall back to stock 2D unless the profile opts in.
+  if(frame.mode7 && frame.mode7_raster_changed
+      && (!scene.mode7.has_value() || !scene.mode7->hdma_override)) {
+    return preview;
+  }
 
   const int width = frame.width, height = frame.height;
   const auto area = static_cast<std::size_t>(width) * height;
