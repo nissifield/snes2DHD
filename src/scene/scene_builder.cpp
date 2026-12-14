@@ -388,6 +388,21 @@ auto build_billboards(const FrameState& frame, const profile::SceneRule& rule, c
   return billboards;
 }
 
+auto build_tile_overrides(const profile::SceneRule& rule) -> std::vector<TileOverride> {
+  std::vector<TileOverride> overrides;
+  overrides.reserve(rule.tiles.size());
+  for(const auto& tr : rule.tiles) {
+    overrides.push_back(TileOverride{
+      tr.tile_hash,
+      tr.depth_bias,
+      tr.extrusion_depth,
+      tr.mode == profile::RenderMode::Voxel,
+      tr.mode == profile::RenderMode::Stock2D,
+    });
+  }
+  return overrides;
+}
+
 }  // namespace
 
 Scene build_scene(const FrameState& frame, const std::optional<profile::Profile>& profile) {
@@ -418,6 +433,7 @@ Scene build_scene(const FrameState& frame, const std::optional<profile::Profile>
   };
   scene.planes = build_planes(*matched, ppu);
   scene.billboards = build_billboards(frame, *matched, ppu);
+  scene.tile_overrides = build_tile_overrides(*matched);
   scene.mode7 = build_mode7(*matched, ppu);
   return scene;
 }

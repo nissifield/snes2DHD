@@ -43,6 +43,16 @@ struct Billboard {
   bool operator==(const Billboard&) const = default;
 };
 
+struct TileOverride {
+  std::string tile_hash;
+  float depth_bias = 0.0f;
+  float extrusion_depth = 0.0f;
+  bool voxel = false;
+  bool stock_2d = false;
+
+  bool operator==(const TileOverride&) const = default;
+};
+
 struct Mode7GroundPlane {
   bool active = false;
   float m7a = 1.0f;
@@ -89,6 +99,7 @@ struct Scene {
   Lighting lighting;
   std::vector<Plane> planes;
   std::vector<Billboard> billboards;
+  std::vector<TileOverride> tile_overrides;
   std::optional<Mode7GroundPlane> mode7;
 
   bool operator==(const Scene&) const = default;

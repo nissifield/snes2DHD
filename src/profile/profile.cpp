@@ -51,6 +51,14 @@ auto is_valid_sha256_hex(std::string_view s) -> bool {
   return true;
 }
 
+auto is_valid_lower_sha256_hex(std::string_view s) -> bool {
+  if(s.size() != 64) return false;
+  for(char c : s) {
+    if(!((c >= '0' && c <= '9') || (c >= 'a' && c <= 'f'))) return false;
+  }
+  return true;
+}
+
 auto is_json_ws(char c) -> bool {
   return c == ' ' || c == '\t' || c == '\n' || c == '\r';
 }
@@ -556,11 +564,49 @@ auto parse_sprite(const JsonValue& v, const std::string& ctx, SpriteRule& out,
   return true;
 }
 
+auto parse_tile(const JsonValue& v, const std::string& ctx, TileRule& out,
+                std::vector<std::string>& warnings, std::string& error) -> bool {
+  const auto* obj = std::get_if<JsonObject>(&v.data);
+  if(!obj) { error = ctx + " must be an object"; return false; }
+  constexpr float kMaxFloat = std::numeric_limits<float>::max();
+  constexpr float kLowestFloat = std::numeric_limits<float>::lowest();
+  bool has_tile_hash = false, has_mode = false;
+  for(const auto& [key, val] : *obj) {
+    if(key == "tile_hash") {
+      const auto* s = std::get_if<std::string>(&val.data);
+      if(!s || !is_valid_lower_sha256_hex(*s)) {
+        error = ctx + ".tile_hash must be 64 lowercase hex characters";
+        return false;
+      }
+      out.tile_hash = *s;
+      has_tile_hash = true;
+    } else if(key == "mode") {
+      const auto* s = std::get_if<std::string>(&val.data);
+      if(!s) { error = ctx + ".mode must be a string"; return false; }
+      if(*s == "stock2d") out.mode = RenderMode::Stock2D;
+      else if(*s == "flat") out.mode = RenderMode::Flat;
+      else if(*s == "voxel") out.mode = RenderMode::Voxel;
+      else { error = ctx + ".mode must be 'stock2d', 'flat', or 'voxel'"; return false; }
+      has_mode = true;
+    } else if(key == "depth_bias") {
+      if(!read_float(val, ctx + ".depth_bias", kLowestFloat, kMaxFloat, true, out.depth_bias, error)) return false;
+    } else if(key == "extrusion_depth") {
+      if(!read_float(val, ctx + ".extrusion_depth", 0.0f, 10.0f, false, out.extrusion_depth, error)) return false;
+    } else {
+      warnings.push_back(ctx + ": unknown key '" + key + "' ignored");
+    }
+  }
+  if(!has_tile_hash) { error = ctx + " missing required 'tile_hash'"; return false; }
+  if(!has_mode) { error = ctx + " missing required 'mode'"; return false; }
+  return true;
+}
+
 struct ScenePreset {
   CameraPreset camera;
   LightPreset light;
   std::vector<LayerRule> layers;
   std::vector<SpriteRule> sprites;
+  std::vector<TileRule> tiles;
   bool mode7_hdma_override = false;
   bool allow_color_math = false;
 };
@@ -571,6 +617,7 @@ using PresetMap = std::unordered_map<std::string, ScenePreset>;
 auto parse_visual_field(std::string_view key, const JsonValue& val, const std::string& ctx,
                         CameraPreset& camera, LightPreset& light,
                         std::vector<LayerRule>& layers, std::vector<SpriteRule>& sprites,
+                        std::vector<TileRule>& tiles,
                         bool& mode7_hdma_override, bool& allow_color_math,
                         std::vector<std::string>& warnings, std::string& error, bool& ok) -> bool {
   if(key == "camera") {
@@ -623,6 +670,21 @@ auto parse_visual_field(std::string_view key, const JsonValue& val, const std::s
     }
     return true;
   }
+  if(key == "tiles") {
+    const auto* arr = std::get_if<JsonArray>(&val.data);
+    if(!arr) { error = ctx + ".tiles must be an array"; ok = false; return true; }
+    tiles.clear();
+    tiles.reserve(arr->size());
+    for(std::size_t j = 0; j < arr->size(); j++) {
+      TileRule rule;
+      if(!parse_tile((*arr)[j], ctx + ".tiles[" + std::to_string(j) + "]", rule, warnings, error)) {
+        ok = false;
+        return true;
+      }
+      tiles.push_back(std::move(rule));
+    }
+    return true;
+  }
   return false;
 }
 
@@ -638,7 +700,7 @@ auto parse_presets(const JsonValue& v, PresetMap& out,
     for(const auto& [key, val] : *pobj) {
       bool ok = true;
       if(parse_visual_field(key, val, ctx, preset.camera, preset.light, preset.layers, preset.sprites,
-                            preset.mode7_hdma_override, preset.allow_color_math, warnings, error, ok)) {
+                            preset.tiles, preset.mode7_hdma_override, preset.allow_color_math, warnings, error, ok)) {
         if(!ok) return false;
       } else {
         warnings.push_back(ctx + ": unknown key '" + key + "' ignored");
@@ -702,6 +764,7 @@ auto parse_scene(const JsonValue& v, std::size_t index, const PresetMap& presets
     out.light = it->second.light;
     out.layers = it->second.layers;
     out.sprites = it->second.sprites;
+    out.tiles = it->second.tiles;
     out.mode7_hdma_override = it->second.mode7_hdma_override;
     out.allow_color_math = it->second.allow_color_math;
     break;
@@ -730,7 +793,7 @@ auto parse_scene(const JsonValue& v, std::size_t index, const PresetMap& presets
     } else if(key == "wram_match") {
       if(!parse_wram_match(val, ctx + ".wram_match", out.wram_match, warnings, error)) return false;
       seen_wram_match = true;
-    } else if(parse_visual_field(key, val, ctx, out.camera, out.light, out.layers, out.sprites,
+    } else if(parse_visual_field(key, val, ctx, out.camera, out.light, out.layers, out.sprites, out.tiles,
                                  out.mode7_hdma_override, out.allow_color_math, warnings, error, ok)) {
       if(!ok) return false;
     } else {

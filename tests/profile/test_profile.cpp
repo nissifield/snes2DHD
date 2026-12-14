@@ -310,6 +310,30 @@ auto main() -> int {
     }
   }
 
+  // 9. BG tile rules (tiles[]): parsing, preset inheritance/override, and strict rejections.
+  {
+    const std::string json = valid_prefix
+        + R"("presets":{"town":{"tiles":[{"tile_hash":")" + kHashLower + R"(","mode":"voxel","depth_bias":-0.25,"extrusion_depth":0.6}]}},)"
+        + R"("scenes":[{"id":"inherited","preset":"town"},)"
+        + R"({"id":"overridden","preset":"town","tiles":[{"tile_hash":")" + kHashAlt + R"(","mode":"stock2d"}]}]})";
+    const auto res = parse_profile_json(json);
+    check("tiles: preset inherit+override ok", res.profile && res.error.empty() && res.warnings.empty());
+    if(res.profile && res.profile->scenes.size() == 2) {
+      const auto& t0 = res.profile->scenes[0].tiles;
+      const auto& t1 = res.profile->scenes[1].tiles;
+      check("tiles: inherited from preset", t0.size() == 1 && t0[0].tile_hash == kHashLower
+          && t0[0].mode == RenderMode::Voxel && approx(t0[0].depth_bias, -0.25f) && approx(t0[0].extrusion_depth, 0.6f));
+      check("tiles: overridden by scene", t1.size() == 1 && t1[0].tile_hash == kHashAlt
+          && t1[0].mode == RenderMode::Stock2D && approx(t1[0].depth_bias, 0.0f) && approx(t1[0].extrusion_depth, 0.0f));
+    }
+    expect_rejected("tiles: uppercase hash rejected", valid_prefix + R"("scenes":[{"id":"s","tiles":[{"tile_hash":")" + kHashUpper + R"(","mode":"voxel"}]}]})");
+    expect_rejected("tiles: short hash rejected", valid_prefix + R"("scenes":[{"id":"s","tiles":[{"tile_hash":"0123","mode":"voxel"}]}]})");
+    expect_rejected("tiles: missing mode rejected", valid_prefix + R"("scenes":[{"id":"s","tiles":[{"tile_hash":")" + kHashLower + R"("}]}]})");
+    expect_rejected("tiles: invalid mode rejected", valid_prefix + R"("scenes":[{"id":"s","tiles":[{"tile_hash":")" + kHashLower + R"(","mode":"Voxel"}]}]})");
+    expect_rejected("tiles: extrusion_depth <= 0 rejected", valid_prefix + R"("scenes":[{"id":"s","tiles":[{"tile_hash":")" + kHashLower + R"(","mode":"voxel","extrusion_depth":0}]}]})");
+    expect_rejected("tiles: extrusion_depth > 10 rejected", valid_prefix + R"("scenes":[{"id":"s","tiles":[{"tile_hash":")" + kHashLower + R"(","mode":"voxel","extrusion_depth":10.5}]}]})");
+  }
+
   if(failures) {
     std::fprintf(stderr, "profile: %d failure(s)\n", failures);
     return 1;

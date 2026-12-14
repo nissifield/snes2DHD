@@ -48,6 +48,7 @@
         "light": { "$ref": "#/$defs/light" },
         "layers": { "type": "array", "items": { "$ref": "#/$defs/layer" } },
         "sprites": { "type": "array", "items": { "$ref": "#/$defs/sprite" } },
+        "tiles": { "type": "array", "items": { "$ref": "#/$defs/tile" } },
         "mode7_hdma_override": { "type": "boolean" },
         "allow_color_math": { "type": "boolean" }
       }
@@ -80,6 +81,7 @@
         "light": { "$ref": "#/$defs/light" },
         "layers": { "type": "array", "items": { "$ref": "#/$defs/layer" } },
         "sprites": { "type": "array", "items": { "$ref": "#/$defs/sprite" } },
+        "tiles": { "type": "array", "items": { "$ref": "#/$defs/tile" } },
         "mode7_hdma_override": { "type": "boolean" },
         "allow_color_math": { "type": "boolean" }
       }
@@ -127,6 +129,17 @@
         "mode": { "$ref": "#/$defs/mode" },
         "depth_bias": { "$ref": "#/$defs/float32" },
         "height_scale": { "$ref": "#/$defs/positiveFloat32" },
+        "extrusion_depth": { "$ref": "#/$defs/positiveFloat32", "maximum": 10 }
+      }
+    },
+    "tile": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["tile_hash", "mode"],
+      "properties": {
+        "tile_hash": { "type": "string", "pattern": "^[0-9a-f]{64}$", "maxLength": 64 },
+        "mode": { "$ref": "#/$defs/mode" },
+        "depth_bias": { "$ref": "#/$defs/float32", "default": 0 },
         "extrusion_depth": { "$ref": "#/$defs/positiveFloat32", "maximum": 10 }
       }
     }

@@ -35,6 +35,15 @@ struct SpriteRule {
   bool operator==(const SpriteRule&) const = default;
 };
 
+struct TileRule {
+  std::string tile_hash;
+  RenderMode mode = RenderMode::Flat;
+  float depth_bias = 0.0f;
+  float extrusion_depth = 0.0f;
+
+  bool operator==(const TileRule&) const = default;
+};
+
 struct CameraPreset {
   float fov_deg = 35.0f;
   float pitch_deg = 25.0f;
@@ -70,6 +79,7 @@ struct SceneRule {
   LightPreset light;
   std::vector<LayerRule> layers;
   std::vector<SpriteRule> sprites;
+  std::vector<TileRule> tiles;
   bool mode7_hdma_override = false;
   bool allow_color_math = false;
 

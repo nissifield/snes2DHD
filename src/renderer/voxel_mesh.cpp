@@ -1,9 +1,12 @@
 #include <renderer/voxel_mesh.hpp>
 
+#include <algorithm>
 #include <array>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <string>
+#include <utility>
 
 namespace snes2dhd::renderer {
 namespace {
@@ -130,6 +133,55 @@ VoxelMesh extrude_voxel_grid(std::span<const std::uint8_t> opaque_mask,
   }
 
   return mesh;
+}
+
+namespace {
+
+auto make_cache_key(std::string_view tile_hash,
+                    std::uint32_t width,
+                    std::uint32_t height,
+                    float extrusion_depth) -> std::string {
+  std::int64_t qdepth = 0;
+  if(std::isfinite(extrusion_depth) && extrusion_depth > 0.0f) {
+    const double scaled = std::min(static_cast<double>(extrusion_depth), 1e9) * 10000.0;
+    qdepth = std::max<std::int64_t>(1, static_cast<std::int64_t>(std::llround(scaled)));
+  }
+  return std::string(tile_hash) + "|" + std::to_string(width) + "x" + std::to_string(height) + "|" + std::to_string(qdepth);
+}
+
+}  // namespace
+
+VoxelMeshCache::VoxelMeshCache(std::size_t max_entries) noexcept
+    : max_entries_(max_entries == 0u ? 1u : max_entries) {}
+
+const VoxelMesh& VoxelMeshCache::get_or_build(std::string_view tile_hash,
+                                              std::span<const std::uint8_t> opaque_mask,
+                                              std::uint32_t width,
+                                              std::uint32_t height,
+                                              float extrusion_depth) {
+  std::string key = make_cache_key(tile_hash, width, height, extrusion_depth);
+  if(const auto it = entries_.find(key); it != entries_.end()) {
+    ++hits_;
+    return it->second;
+  }
+
+  ++misses_;
+  // Evict oldest entry (FIFO) when at capacity to keep cache memory bounded.
+  while(entries_.size() >= max_entries_ && !order_.empty()) {
+    entries_.erase(order_.front());
+    order_.pop_front();
+  }
+  VoxelMesh mesh = extrude_voxel_grid(opaque_mask, width, height, extrusion_depth);
+  order_.push_back(key);
+  const auto [it, _] = entries_.emplace(std::move(key), std::move(mesh));
+  return it->second;
+}
+
+void VoxelMeshCache::clear() noexcept {
+  entries_.clear();
+  order_.clear();
+  hits_ = 0u;
+  misses_ = 0u;
 }
 
 }  // namespace snes2dhd::renderer

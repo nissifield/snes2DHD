@@ -602,6 +602,34 @@ auto main() -> int {
     }
   }
 
+  // 15. BG tile_overrides propagation and stock_2d empty parity.
+  {
+    const std::string h1(64, 'a'), h2(64, 'b'), h3(64, 'c');
+    profile::Profile p{1, "tile-overrides", {std::string(64, '0')}, {}};
+    profile::SceneRule sr;
+    sr.id = "crysta-tiles";
+    sr.has_selector = true;
+    sr.wram_addr = 1150;
+    sr.wram_value = 10;
+    sr.tiles = {
+      {h1, profile::RenderMode::Voxel, -0.15f, 0.45f},
+      {h2, profile::RenderMode::Flat, 0.1f, 0.0f},
+      {h3, profile::RenderMode::Stock2D, 0.0f, 0.0f},
+    };
+    p.scenes = {sr};
+    FrameState matched_frame;
+    matched_frame.mem_writes.push_back({0, MemorySpace::Wram, 1150, 10});
+    const Scene hd = build_scene(matched_frame, p);
+    check("tile_overrides: 3 entries propagated", !hd.is_stock_2d && hd.tile_overrides.size() == 3u
+        && hd.tile_overrides[0] == TileOverride{h1, -0.15f, 0.45f, true, false}
+        && hd.tile_overrides[1] == TileOverride{h2, 0.1f, 0.0f, false, false}
+        && hd.tile_overrides[2] == TileOverride{h3, 0.0f, 0.0f, false, true});
+    const Scene stock_no_profile = build_scene(matched_frame, std::nullopt);
+    const Scene stock_unmatched = build_scene(FrameState{}, p);
+    check("tile_overrides: stock_2d empty parity", stock_no_profile.is_stock_2d && stock_no_profile.tile_overrides.empty()
+        && stock_unmatched.is_stock_2d && stock_unmatched.tile_overrides.empty());
+  }
+
   if(failures) {
     std::fprintf(stderr, "scene_builder: %d failure(s)\n", failures);
     return 1;
