@@ -62,6 +62,15 @@ void main() {
         return;
     }
 
+    // Additive volumetric light layers (window sunbeams, floating magic rings):
+    // preserve natural hues with soft feathered fringes and a warm sunlit glow.
+    if (light.x > 1.05) {
+        vec3 glow_lin = pow(max(texel.rgb, vec3(0.0)), vec3(1.35)) * vec3(1.10, 1.02, 0.88) * 0.88;
+        color = vec4(glow_lin, texel.a);
+        depth = view_depth;
+        return;
+    }
+
     // Convert SNES sRGB pixel art into linear space for rich physically-based Octopath lighting.
     vec3 albedo = pow(max(texel.rgb, vec3(0.0)), vec3(2.1));
     float luma = dot(texel.rgb, vec3(0.2126, 0.7152, 0.0722));

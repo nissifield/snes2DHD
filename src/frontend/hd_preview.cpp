@@ -138,11 +138,9 @@ auto build_bg_extrusion_draw(const HdFrame& frame, int layer, std::size_t textur
   constexpr float kDegToRad = 3.14159265358979323846f / 180.0f;
   const float rad = std::clamp(tilt_deg, -85.0f, 85.0f) * kDegToRad;
   const float c = std::cos(rad), s = std::sin(rad);
-  // Extrude slightly steeper toward +Y than the floor normal so walls/cottages rise vertically
-  // without jutting forward in +Z into characters standing directly at doorways.
-  const float ex_rad = std::clamp(std::fabs(tilt_deg) + 22.0f, 20.0f, 82.0f) * kDegToRad;
-  const float ex_y = (tilt_deg >= 0.0f ? 1.0f : -1.0f) * std::sin(ex_rad);
-  const float ex_z = std::cos(ex_rad);
+  // Extrude cleanly along the tilted floor normal so 3D architecture stays anchored over its base.
+  const float ex_y = s;
+  const float ex_z = c;
   const float z_center = -depth;
 
   renderer::PreviewDraw draw{};
@@ -200,13 +198,14 @@ auto build_bg_extrusion_draw(const HdFrame& frame, int layer, std::size_t textur
       // Top/front extruded roof/wall face.
       emit_quad(t_bl, t_br, t_tr, t_tl, u0, v0, u1, v1, 0.0f, s, c);
 
-      // South vertical facade (facing viewer/bottom).
+      // South vertical facade (facing viewer/bottom): sample an interior strip above the 1px
+      // border so walls/roofs show real masonry/wood texture instead of stretched dark shadow lines.
       const float hs = h_at(gx, gy + 1);
       if(hs < h) {
         const auto s_bl = pos_at(fx0, fy1, hs);
         const auto s_br = pos_at(fx1, fy1, hs);
-        const float vs_top = std::max(v0, v1 - 1.5f / static_cast<float>(height));
-        const float vs_bot = std::max(v0, v1 - 0.5f / static_cast<float>(height));
+        const float vs_top = std::max(v0, v1 - 3.5f / static_cast<float>(height));
+        const float vs_bot = std::max(v0, v1 - 1.2f / static_cast<float>(height));
         emit_quad(s_bl, s_br, t_br, t_bl, u0, vs_top, u1, vs_bot, 0.0f, -c, s);
       }
       // North vertical facade (facing top/away).
@@ -214,27 +213,27 @@ auto build_bg_extrusion_draw(const HdFrame& frame, int layer, std::size_t textur
       if(hn < h) {
         const auto n_tl = pos_at(fx0, fy0, hn);
         const auto n_tr = pos_at(fx1, fy0, hn);
-        const float vn_top = std::min(v1, v0 + 0.5f / static_cast<float>(height));
-        const float vn_bot = std::min(v1, v0 + 1.5f / static_cast<float>(height));
+        const float vn_top = std::min(v1, v0 + 1.2f / static_cast<float>(height));
+        const float vn_bot = std::min(v1, v0 + 3.5f / static_cast<float>(height));
         emit_quad(t_tl, t_tr, n_tr, n_tl, u0, vn_top, u1, vn_bot, 0.0f, c, -s);
       }
-      // West vertical side return (-X): sample interior tile center strip so adjacent floor pixels never bleed.
+      // West vertical side return (-X): sample interior tile strip so adjacent floor pixels never bleed.
       const float hw = h_at(gx - 1, gy);
       if(hw < h) {
         const auto w_tl = pos_at(fx0, fy0, hw);
         const auto w_bl = pos_at(fx0, fy1, hw);
-        const float uc = 0.5f * (u0 + u1);
-        const float du = 0.5f / static_cast<float>(width);
-        emit_quad(w_tl, w_bl, t_bl, t_tl, std::max(u0, uc - du), v0, std::min(u1, uc + du), v1, -1.0f, 0.0f, 0.0f);
+        const float uw0 = std::min(u1, u0 + 1.2f / static_cast<float>(width));
+        const float uw1 = std::min(u1, u0 + 3.2f / static_cast<float>(width));
+        emit_quad(w_tl, w_bl, t_bl, t_tl, uw0, v0, uw1, v1, -1.0f, 0.0f, 0.0f);
       }
-      // East vertical side return (+X): sample interior tile center strip so adjacent floor pixels never bleed.
+      // East vertical side return (+X): sample interior tile strip so adjacent floor pixels never bleed.
       const float he = h_at(gx + 1, gy);
       if(he < h) {
         const auto e_br = pos_at(fx1, fy1, he);
         const auto e_tr = pos_at(fx1, fy0, he);
-        const float uc = 0.5f * (u0 + u1);
-        const float du = 0.5f / static_cast<float>(width);
-        emit_quad(e_br, e_tr, t_tr, t_br, std::max(u0, uc - du), v0, std::min(u1, uc + du), v1, 1.0f, 0.0f, 0.0f);
+        const float ue0 = std::max(u0, u1 - 3.2f / static_cast<float>(width));
+        const float ue1 = std::max(u0, u1 - 1.2f / static_cast<float>(width));
+        emit_quad(e_br, e_tr, t_tr, t_br, ue0, v0, ue1, v1, 1.0f, 0.0f, 0.0f);
       }
     }
   }
@@ -548,9 +547,11 @@ HdPreview make_hd_preview(const HdFrame& frame, const scene::Scene& scene, float
       }
 
       // Stand all pieces of the character cluster upright in one shared vertical plane.
+      // Sprites already carry PPU-exact BG occlusion and sort after ground + BG extrusions,
+      // so keeping depth_tested=false prevents 3D doorways/trees from slicing characters or banners.
       const float dy0 = piece_y_bot - cluster_y_bot;
       const float dy1 = piece_y_top - cluster_y_bot;
-      draw.depth_tested = !bg_tile_rules.empty();
+      draw.depth_tested = false;
       draw.vertices[0].y = y_feet + dy0;
       draw.vertices[0].z = z_feet;
       draw.vertices[1].y = y_feet + dy0;
