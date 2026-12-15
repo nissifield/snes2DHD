@@ -2,6 +2,7 @@
 
 #include <renderer/renderer.hpp>
 #include <renderer/voxel_mesh.hpp>
+#include <tools/tile_hash.hpp>
 
 #include <algorithm>
 #include <array>
@@ -10,6 +11,8 @@
 #include <cstdint>
 #include <limits>
 #include <numeric>
+#include <string>
+#include <unordered_map>
 #include <utility>
 
 namespace snes2dhd::detail {
@@ -24,7 +27,9 @@ struct Bounds {
 
 struct Surface {
   std::size_t texture;
+  int bg_layer = -1;
   float depth;
+  float tilt_deg = 0.0f;
   unsigned priority;
   unsigned tag = 0;
   Bounds bounds;
@@ -36,6 +41,200 @@ struct Surface {
   bool voxel = false;
   float extrusion_depth = 0.0f;
 };
+
+auto build_bg_extrusion_draw(const HdFrame& frame, int layer, std::size_t texture_slot,
+                             float depth, float tilt_deg, float aspect,
+                             const std::unordered_map<std::string, const scene::TileOverride*>& tile_rules)
+    -> std::optional<renderer::PreviewDraw> {
+  if(layer < 0 || layer >= 4 || frame.vram.size() != 32768u || tile_rules.empty()) return std::nullopt;
+  const auto& bg = frame.bg_layouts[static_cast<std::size_t>(layer)];
+  if(bg.mode > 2u) return std::nullopt;
+
+  const int width = frame.width, height = frame.height;
+  const unsigned tile_shift = 3u + bg.tile_size;
+  const unsigned hmask = (256u << bg.tile_size << ((bg.screen_size & 1u) ? 1u : 0u)) - 1u;
+  const unsigned vmask = (256u << bg.tile_size << ((bg.screen_size & 2u) ? 1u : 0u)) - 1u;
+  const unsigned screen_x_step = (bg.screen_size & 1u) ? (32u << 5u) : 0u;
+  const unsigned screen_y_step = (bg.screen_size & 2u) ? (32u << (5u + (bg.screen_size & 1u))) : 0u;
+  const unsigned color_shift = 3u + bg.mode;
+  const unsigned tile_words = 1u << color_shift;
+  const unsigned tile_bytes_len = tile_words * 2u;
+  const unsigned tile_mask = 0x0fffu >> bg.mode;
+  const unsigned tiledata_index = bg.tiledata_address >> color_shift;
+
+  const int ox = static_cast<int>(bg.hoffset & 7u);
+  const int oy = static_cast<int>(bg.voffset & 7u);
+  const int grid_w = (width + ox + 7) / 8;
+  const int grid_h = (height + oy + 7) / 8;
+  if(grid_w <= 0 || grid_h <= 0 || grid_w > 64 || grid_h > 64) return std::nullopt;
+
+  std::unordered_map<std::uint16_t, const scene::TileOverride*> tile_cache;
+  std::vector<float> heights(static_cast<std::size_t>(grid_w) * grid_h, 0.0f);
+  std::array<std::uint8_t, 64> raw_bytes{};
+  bool any_extruded = false;
+
+  for(int gy = 0; gy < grid_h; ++gy) {
+    const int py0 = std::max(0, gy * 8 - oy);
+    const int py1 = std::min(height, (gy + 1) * 8 - oy);
+    if(py0 >= py1) continue;
+    const unsigned voff = (static_cast<unsigned>(py0) + bg.voffset) & vmask;
+    const unsigned tile_y = voff >> tile_shift;
+    for(int gx = 0; gx < grid_w; ++gx) {
+      const int px0 = std::max(0, gx * 8 - ox);
+      const int px1 = std::min(width, (gx + 1) * 8 - ox);
+      if(px0 >= px1) continue;
+      // Skip fully transparent cells in the captured BG image.
+      bool has_opaque = false;
+      for(int py = py0; py < py1 && !has_opaque; ++py) {
+        for(int px = px0; px < px1; ++px) {
+          if((frame.backgrounds[static_cast<std::size_t>(layer)][static_cast<std::size_t>(py) * width + px] >> 24) != 0u) {
+            has_opaque = true;
+            break;
+          }
+        }
+      }
+      if(!has_opaque) continue;
+
+      const unsigned hoff = (static_cast<unsigned>(px0) + bg.hoffset) & hmask;
+      const unsigned tile_x = hoff >> tile_shift;
+      unsigned map_off = ((tile_y & 0x1fu) << 5u) | (tile_x & 0x1fu);
+      if(tile_x & 0x20u) map_off += screen_x_step;
+      if(tile_y & 0x20u) map_off += screen_y_step;
+      const std::uint16_t entry = frame.vram[(bg.screen_address + map_off) & 0x7fffu];
+      unsigned tile_num = entry & 0x03ffu;
+      const bool mirror_x = (entry & 0x4000u) != 0u;
+      const bool mirror_y = (entry & 0x8000u) != 0u;
+      if(bg.tile_size != 0u) {
+        if(((hoff & 8u) != 0u) ^ mirror_x) tile_num += 1u;
+        if(((voff & 8u) != 0u) ^ mirror_y) tile_num += 16u;
+      }
+      const std::uint16_t eff_tile = static_cast<std::uint16_t>((tiledata_index + tile_num) & tile_mask);
+      const scene::TileOverride* ov = nullptr;
+      if(const auto it = tile_cache.find(eff_tile); it != tile_cache.end()) {
+        ov = it->second;
+      } else {
+        const unsigned base_word = (eff_tile << color_shift) & 0x7fffu;
+        for(unsigned w = 0; w < tile_words; ++w) {
+          const std::uint16_t word = frame.vram[(base_word + w) & 0x7fffu];
+          raw_bytes[w * 2u] = static_cast<std::uint8_t>(word & 0xffu);
+          raw_bytes[w * 2u + 1u] = static_cast<std::uint8_t>((word >> 8u) & 0xffu);
+        }
+        const std::string sha = tools::hash_tile_bytes(std::span<const std::uint8_t>(raw_bytes.data(), tile_bytes_len));
+        if(const auto rit = tile_rules.find(sha); rit != tile_rules.end() && rit->second->voxel) {
+          ov = rit->second;
+        }
+        tile_cache.emplace(eff_tile, ov);
+      }
+      if(ov) {
+        const float h = (std::isfinite(ov->extrusion_depth) && ov->extrusion_depth > 0.0f)
+            ? std::clamp(ov->extrusion_depth, 0.01f, 1.0f) : 0.14f;
+        heights[static_cast<std::size_t>(gy) * grid_w + gx] = h;
+        any_extruded = true;
+      }
+    }
+  }
+  if(!any_extruded) return std::nullopt;
+
+  constexpr float kDegToRad = 3.14159265358979323846f / 180.0f;
+  const float rad = std::clamp(tilt_deg, -85.0f, 85.0f) * kDegToRad;
+  const float c = std::cos(rad), s = std::sin(rad);
+  const float z_center = -depth;
+
+  renderer::PreviewDraw draw{};
+  draw.texture = texture_slot;
+  draw.shadow_receiver = false;
+  draw.depth_tested = true;
+  draw.blend = renderer::PreviewBlend::Normal;
+
+  auto pos_at = [&](float px, float py, float h) -> std::array<float, 3> {
+    const float wx = ((px / static_cast<float>(width)) * 2.0f - 1.0f) * aspect;
+    const float y_plane = 1.0f - (py / static_cast<float>(height)) * 2.0f;
+    return {wx, y_plane * c + h * s, z_center - y_plane * s + h * c};
+  };
+  auto emit_quad = [&](const std::array<float, 3>& p0, const std::array<float, 3>& p1,
+                       const std::array<float, 3>& p2, const std::array<float, 3>& p3,
+                       float u0, float v0, float u1, float v1,
+                       float nx, float ny, float nz) {
+    const auto base = static_cast<std::uint32_t>(draw.mesh_vertices.size());
+    draw.mesh_vertices.push_back({p0[0], p0[1], p0[2], u0, v1, nx, ny, nz});
+    draw.mesh_vertices.push_back({p1[0], p1[1], p1[2], u1, v1, nx, ny, nz});
+    draw.mesh_vertices.push_back({p2[0], p2[1], p2[2], u1, v0, nx, ny, nz});
+    draw.mesh_vertices.push_back({p3[0], p3[1], p3[2], u0, v0, nx, ny, nz});
+    draw.mesh_indices.push_back(base + 0u);
+    draw.mesh_indices.push_back(base + 1u);
+    draw.mesh_indices.push_back(base + 2u);
+    draw.mesh_indices.push_back(base + 0u);
+    draw.mesh_indices.push_back(base + 2u);
+    draw.mesh_indices.push_back(base + 3u);
+  };
+  auto h_at = [&](int gx, int gy) -> float {
+    if(gx < 0 || gy < 0 || gx >= grid_w || gy >= grid_h) return 0.0f;
+    return heights[static_cast<std::size_t>(gy) * grid_w + gx];
+  };
+
+  for(int gy = 0; gy < grid_h; ++gy) {
+    const int py0 = std::max(0, gy * 8 - oy);
+    const int py1 = std::min(height, (gy + 1) * 8 - oy);
+    if(py0 >= py1) continue;
+    for(int gx = 0; gx < grid_w; ++gx) {
+      const float h = h_at(gx, gy);
+      if(h <= 0.0f) continue;
+      const int px0 = std::max(0, gx * 8 - ox);
+      const int px1 = std::min(width, (gx + 1) * 8 - ox);
+      if(px0 >= px1) continue;
+
+      const float fx0 = static_cast<float>(px0), fx1 = static_cast<float>(px1);
+      const float fy0 = static_cast<float>(py0), fy1 = static_cast<float>(py1);
+      const float u0 = fx0 / static_cast<float>(width), u1 = fx1 / static_cast<float>(width);
+      const float v0 = fy0 / static_cast<float>(height), v1 = fy1 / static_cast<float>(height);
+
+      const auto t_bl = pos_at(fx0, fy1, h);
+      const auto t_br = pos_at(fx1, fy1, h);
+      const auto t_tr = pos_at(fx1, fy0, h);
+      const auto t_tl = pos_at(fx0, fy0, h);
+      // Top/front extruded roof/wall face.
+      emit_quad(t_bl, t_br, t_tr, t_tl, u0, v0, u1, v1, 0.0f, s, c);
+
+      // South vertical facade (facing viewer/bottom).
+      const float hs = h_at(gx, gy + 1);
+      if(hs < h) {
+        const auto s_bl = pos_at(fx0, fy1, hs);
+        const auto s_br = pos_at(fx1, fy1, hs);
+        const float vs_top = std::max(v0, v1 - 1.5f / static_cast<float>(height));
+        const float vs_bot = std::max(v0, v1 - 0.5f / static_cast<float>(height));
+        emit_quad(s_bl, s_br, t_br, t_bl, u0, vs_top, u1, vs_bot, 0.0f, -c, s);
+      }
+      // North vertical facade (facing top/away).
+      const float hn = h_at(gx, gy - 1);
+      if(hn < h) {
+        const auto n_tl = pos_at(fx0, fy0, hn);
+        const auto n_tr = pos_at(fx1, fy0, hn);
+        const float vn_top = std::min(v1, v0 + 0.5f / static_cast<float>(height));
+        const float vn_bot = std::min(v1, v0 + 1.5f / static_cast<float>(height));
+        emit_quad(t_tl, t_tr, n_tr, n_tl, u0, vn_top, u1, vn_bot, 0.0f, c, -s);
+      }
+      // West vertical side return (-X): sample interior tile center strip so adjacent floor pixels never bleed.
+      const float hw = h_at(gx - 1, gy);
+      if(hw < h) {
+        const auto w_tl = pos_at(fx0, fy0, hw);
+        const auto w_bl = pos_at(fx0, fy1, hw);
+        const float uc = 0.5f * (u0 + u1);
+        const float du = 0.5f / static_cast<float>(width);
+        emit_quad(w_tl, w_bl, t_bl, t_tl, std::max(u0, uc - du), v0, std::min(u1, uc + du), v1, -1.0f, 0.0f, 0.0f);
+      }
+      // East vertical side return (+X): sample interior tile center strip so adjacent floor pixels never bleed.
+      const float he = h_at(gx + 1, gy);
+      if(he < h) {
+        const auto e_br = pos_at(fx1, fy1, he);
+        const auto e_tr = pos_at(fx1, fy0, he);
+        const float uc = 0.5f * (u0 + u1);
+        const float du = 0.5f / static_cast<float>(width);
+        emit_quad(e_br, e_tr, t_tr, t_br, std::max(u0, uc - du), v0, std::min(u1, uc + du), v1, 1.0f, 0.0f, 0.0f);
+      }
+    }
+  }
+  return draw.mesh_indices.empty() ? std::nullopt : std::optional<renderer::PreviewDraw>(std::move(draw));
+}
 
 auto to_preview_blend(HdBlendMode mode) -> renderer::PreviewBlend {
   switch(mode) {
@@ -88,8 +287,11 @@ HdPreview make_hd_preview(const HdFrame& frame, const scene::Scene& scene, float
   const Bounds full{0, 0, width, height};
   const auto backdrop = add_texture(frame.backdrop, width, height);
   geometry.planes.push_back({-1, 0.75f, 0.0f, true});
-  surfaces.push_back({backdrop, 0.75f, 0, 0, full, false, 1.0f, false, false});
+  surfaces.push_back({backdrop, -1, 0.75f, 0.0f, 0, 0, full, false, 1.0f, false, false});
 
+  bool has_tilted_ground = false;
+  float ground_tilt_deg = 0.0f;
+  float ground_depth = 0.0f;
   for(int layer = 0; layer < 4; ++layer) {
     if(frame.priorities[layer] == 0 || frame.backgrounds[layer].size() != area) continue;
     const auto rule = std::find_if(scene.planes.begin(), scene.planes.end(),
@@ -110,12 +312,19 @@ HdPreview make_hd_preview(const HdFrame& frame, const scene::Scene& scene, float
     const bool has_map = ground && frame.mode7_map.size() == 1024u * 1024u && scene.mode7.has_value();
     if(ground && plane.tilt_deg == 0.0f) plane.tilt_deg = 60.0f;
     plane.depth = safe_depth(plane.depth + (has_map ? 0.8f : 0.0f));
+    if(!overlay && !has_map && plane.shadow_receiver && std::fabs(plane.tilt_deg) > 0.5f) {
+      if(!has_tilted_ground || plane.depth < ground_depth) {
+        has_tilted_ground = true;
+        ground_tilt_deg = std::clamp(plane.tilt_deg, -85.0f, 85.0f);
+        ground_depth = plane.depth;
+      }
+    }
     geometry.planes.push_back(plane);
     const auto texture = has_map ? add_texture(frame.mode7_map, 1024, 1024)
                                  : add_texture(frame.backgrounds[layer], width, height);
     const auto blend = !overlay && scene.allow_color_math
         ? to_preview_blend(frame.layer_blend[layer]) : renderer::PreviewBlend::Normal;
-    surfaces.push_back({texture, plane.depth, frame.priorities[layer], 0, full, has_map, 1.0f,
+    surfaces.push_back({texture, layer, plane.depth, plane.tilt_deg, frame.priorities[layer], 0, full, has_map, 1.0f,
         overlay, !overlay && plane.shadow_receiver, blend});
   }
 
@@ -152,7 +361,7 @@ HdPreview make_hd_preview(const HdFrame& frame, const scene::Scene& scene, float
       geometry.billboards.push_back({static_cast<std::uint8_t>(i), static_cast<float>(b.left),
           static_cast<float>(b.top), depth, static_cast<float>(b.right - b.left),
           static_cast<float>(b.bottom - b.top), false});
-      surfaces.push_back({texture, depth, frame.priorities[4], static_cast<unsigned>(i + 1), b, false,
+      surfaces.push_back({texture, -1, depth, 0.0f, frame.priorities[4], static_cast<unsigned>(i + 1), b, false,
           height_scale, false, false, sprite_blend, voxel, extrusion_depth});
     }
   }
@@ -160,15 +369,102 @@ HdPreview make_hd_preview(const HdFrame& frame, const scene::Scene& scene, float
   const auto batch = renderer::build_render_batch(geometry, aspect);
   preview.view_proj = batch.view_proj;
   preview.lighting = batch.lighting;
-  // Planes with greater profile depth go behind nearer planes. PPU priority breaks ties.
+
+  // Center tilted diorama framing vertically so top and bottom edges clip symmetrically without void corners.
+  if(has_tilted_ground && !scene.camera.orthographic) {
+    constexpr float kDegToRad = 3.14159265358979323846f / 180.0f;
+    const float pitch = std::isfinite(scene.camera.pitch_deg) ? std::clamp(scene.camera.pitch_deg, -89.0f, 89.0f) : 0.0f;
+    const float delta_deg = ground_tilt_deg - pitch;
+    const float dist = std::isfinite(scene.camera.distance) && scene.camera.distance > 0.1f ? scene.camera.distance : 2.0f;
+    const float fov = std::isfinite(scene.camera.fov_deg) ? std::clamp(scene.camera.fov_deg, 1.0f, 179.0f) : 45.0f;
+    if(std::fabs(delta_deg) > 1.0f) {
+      const float delta = delta_deg * kDegToRad;
+      const float d_eff = std::max(dist + ground_depth * std::cos(pitch * kDegToRad), 0.5f);
+      const float y_shift = std::clamp((std::cos(delta) * std::sin(delta)) / d_eff, -0.35f, 0.35f);
+      const float proj_y = 1.0f / std::tan(fov * 0.5f * kDegToRad);
+      preview.view_proj.m[13] += proj_y * y_shift;
+    }
+  }
+
+  // Group adjacent/overlapping non-voxel OAM pieces into unified character clusters so multi-OAM
+  // characters (head + torso + legs) share one ground-contact plane and one soft floor shadow.
+  std::vector<int> cluster_root(surfaces.size(), -1);
+  std::vector<Bounds> cluster_bounds(surfaces.size());
+  std::vector<bool> cluster_shadow_emitted(surfaces.size(), false);
+  if(has_tilted_ground) {
+    std::vector<int> parent(surfaces.size());
+    std::iota(parent.begin(), parent.end(), 0);
+    auto find_root = [&](auto& self, int x) -> int {
+      return parent[x] == x ? x : (parent[x] = self(self, parent[x]));
+    };
+    auto can_merge = [&](const Bounds& a, const Bounds& b) -> bool {
+      const bool x_near = a.left <= b.right + 1 && b.left <= a.right + 1;
+      const bool y_near = a.top <= b.bottom + 1 && b.top <= a.bottom + 1;
+      if(!x_near || !y_near) return false;
+      const int u_w = std::max(a.right, b.right) - std::min(a.left, b.left);
+      const int u_h = std::max(a.bottom, b.bottom) - std::min(a.top, b.top);
+      return u_w <= 48 && u_h <= 48;
+    };
+    for(std::size_t a = 0; a < surfaces.size(); ++a) {
+      if(surfaces[a].tag == 0 || surfaces[a].voxel) continue;
+      cluster_bounds[a] = surfaces[a].bounds;
+    }
+    for(std::size_t a = 0; a < surfaces.size(); ++a) {
+      if(surfaces[a].tag == 0 || surfaces[a].voxel) continue;
+      for(std::size_t b = a + 1; b < surfaces.size(); ++b) {
+        if(surfaces[b].tag == 0 || surfaces[b].voxel) continue;
+        if(surfaces[a].depth != surfaces[b].depth || surfaces[a].blend != surfaces[b].blend) continue;
+        const int ra = find_root(find_root, static_cast<int>(a));
+        const int rb = find_root(find_root, static_cast<int>(b));
+        if(ra != rb && can_merge(cluster_bounds[ra], cluster_bounds[rb])) {
+          parent[rb] = ra;
+          cluster_bounds[ra].left = std::min(cluster_bounds[ra].left, cluster_bounds[rb].left);
+          cluster_bounds[ra].top = std::min(cluster_bounds[ra].top, cluster_bounds[rb].top);
+          cluster_bounds[ra].right = std::max(cluster_bounds[ra].right, cluster_bounds[rb].right);
+          cluster_bounds[ra].bottom = std::max(cluster_bounds[ra].bottom, cluster_bounds[rb].bottom);
+        }
+      }
+    }
+    for(std::size_t a = 0; a < surfaces.size(); ++a) {
+      if(surfaces[a].tag == 0 || surfaces[a].voxel) continue;
+      cluster_root[a] = find_root(find_root, static_cast<int>(a));
+    }
+  }
+
+  // Planes with greater profile depth go behind nearer planes. When a tilted diorama ground is active,
+  // sprites always render after ground receivers and sort back-to-front by cluster foot Y.
+  auto sort_depth = [&](const Surface& s) -> float {
+    if(has_tilted_ground && s.tag != 0 && s.depth >= ground_depth) {
+      return ground_depth - 0.01f;
+    }
+    return s.depth;
+  };
   std::vector<std::size_t> order(surfaces.size());
   std::iota(order.begin(), order.end(), std::size_t{0});
   std::stable_sort(order.begin() + 1, order.end(), [&](std::size_t a, std::size_t b) {
     const auto& left = surfaces[a];
     const auto& right = surfaces[b];
-    if(left.depth != right.depth) return left.depth > right.depth;
+    const float ld = sort_depth(left);
+    const float rd = sort_depth(right);
+    if(ld != rd) return ld > rd;
+    if(has_tilted_ground && left.tag != 0 && right.tag != 0) {
+      const int lb = cluster_root[a] >= 0 ? cluster_bounds[cluster_root[a]].bottom : left.bounds.bottom;
+      const int rb = cluster_root[b] >= 0 ? cluster_bounds[cluster_root[b]].bottom : right.bounds.bottom;
+      if(lb != rb) return lb < rb;
+    }
     return left.priority < right.priority;
   });
+
+  constexpr float kDegToRad = 3.14159265358979323846f / 180.0f;
+  const float ground_tilt_rad = ground_tilt_deg * kDegToRad;
+  const float gt_cos = std::cos(ground_tilt_rad);
+  const float gt_sin = std::sin(ground_tilt_rad);
+
+  std::unordered_map<std::string, const scene::TileOverride*> bg_tile_rules;
+  for(const auto& ov : scene.tile_overrides) {
+    if(ov.voxel && ov.tile_hash.size() == 64u) bg_tile_rules.try_emplace(ov.tile_hash, &ov);
+  }
+
   preview.draws.reserve(order.size() * 2);
   for(const auto i : order) {
     const auto& surface = surfaces[i];
@@ -204,7 +500,66 @@ HdPreview make_hd_preview(const HdFrame& frame, const scene::Scene& scene, float
       }
     }
     draw.repeat = surface.ground;
-    if(surface.tag != 0) {
+
+    // Plant unified upright character clusters onto the tilted ground plane at their shared boots,
+    // and emit one soft grounded elliptical contact shadow per character cluster.
+    if(surface.tag != 0 && has_tilted_ground && !surface.voxel) {
+      const int root = cluster_root[i] >= 0 ? cluster_root[i] : static_cast<int>(i);
+      const Bounds& cb = cluster_root[i] >= 0 ? cluster_bounds[root] : bounds;
+      const float cluster_y_bot = 1.0f - (static_cast<float>(cb.bottom) / static_cast<float>(height)) * 2.0f;
+      const float piece_y_bot = draw.vertices[0].y;
+      const float piece_y_top = draw.vertices[2].y;
+      const float y_feet = cluster_y_bot * gt_cos;
+      const float z_feet = -ground_depth - cluster_y_bot * gt_sin + 0.012f - surface.depth;
+
+      if(!cluster_shadow_emitted[root]) {
+        cluster_shadow_emitted[root] = true;
+        const float cx0 = ((static_cast<float>(cb.left) / static_cast<float>(width)) * 2.0f - 1.0f) * aspect;
+        const float cx1 = ((static_cast<float>(cb.right) / static_cast<float>(width)) * 2.0f - 1.0f) * aspect;
+        const float cw = cx1 - cx0;
+        const float sx0 = cx0 - cw * 0.16f;
+        const float sx1 = cx1 + cw * 0.16f;
+        const float ch = ((static_cast<float>(cb.bottom - cb.top) / static_cast<float>(height)) * 2.0f);
+        const float sh_back = std::clamp(ch * 0.62f, 0.05f, 0.19f);
+        const float sh_front = std::clamp(ch * 0.18f, 0.02f, 0.06f);
+        const float x_shear = std::clamp(cw * 0.65f, 0.04f, 0.14f) * batch.lighting.dir_x;
+        const float yb_plane = cluster_y_bot - sh_front;
+        const float yt_plane = cluster_y_bot + sh_back;
+
+        renderer::PreviewDraw shadow{};
+        shadow.texture = surface.texture;
+        shadow.sprite_tag = surface.tag;
+        shadow.shadow = true;
+        shadow.shadow_receiver = false;
+        shadow.blend = renderer::PreviewBlend::Normal;
+        // Normal.z < 0 signals soft procedural elliptical contact shadow using UVs in [0,1].
+        shadow.vertices = {{
+            {sx0, yb_plane * gt_cos, -ground_depth - yb_plane * gt_sin + 0.002f, 0.0f, 1.0f, 0.0f, 0.0f, -1.0f},
+            {sx1, yb_plane * gt_cos, -ground_depth - yb_plane * gt_sin + 0.002f, 1.0f, 1.0f, 0.0f, 0.0f, -1.0f},
+            {sx1 + x_shear, yt_plane * gt_cos, -ground_depth - yt_plane * gt_sin + 0.002f, 1.0f, 0.0f, 0.0f, 0.0f, -1.0f},
+            {sx0 + x_shear, yt_plane * gt_cos, -ground_depth - yt_plane * gt_sin + 0.002f, 0.0f, 0.0f, 0.0f, 0.0f, -1.0f},
+        }};
+        preview.draws.push_back(std::move(shadow));
+      }
+
+      // Stand all pieces of the character cluster upright in one shared vertical plane.
+      const float dy0 = piece_y_bot - cluster_y_bot;
+      const float dy1 = piece_y_top - cluster_y_bot;
+      draw.depth_tested = !bg_tile_rules.empty();
+      draw.vertices[0].y = y_feet + dy0;
+      draw.vertices[0].z = z_feet;
+      draw.vertices[1].y = y_feet + dy0;
+      draw.vertices[1].z = z_feet;
+      draw.vertices[2].y = y_feet + dy1;
+      draw.vertices[2].z = z_feet;
+      draw.vertices[3].y = y_feet + dy1;
+      draw.vertices[3].z = z_feet;
+      for(auto& dv : draw.vertices) {
+        dv.nx = 0.0f;
+        dv.ny = 0.0f;
+        dv.nz = 1.0f;
+      }
+    } else if(surface.tag != 0) {
       auto shadow = draw;
       shadow.shadow = true;
       shadow.blend = renderer::PreviewBlend::Normal;
@@ -248,6 +603,12 @@ HdPreview make_hd_preview(const HdFrame& frame, const scene::Scene& scene, float
       }
     }
     preview.draws.push_back(std::move(draw));
+    if(surface.bg_layer >= 0 && !surface.overlay && !surface.ground && !bg_tile_rules.empty()) {
+      if(auto bg_mesh = build_bg_extrusion_draw(
+             frame, surface.bg_layer, surface.texture, surface.depth, surface.tilt_deg, aspect, bg_tile_rules)) {
+        preview.draws.push_back(std::move(*bg_mesh));
+      }
+    }
   }
   return preview;
 }

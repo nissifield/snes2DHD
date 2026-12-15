@@ -176,6 +176,21 @@ auto capture_hd_scene(HeadlessPlatform& platform, const CapturePPU& ppu, unsigne
     write16(0x2120, ppu.mode7.vcenter);
   }
 
+  auto capture_bg = [&](std::size_t idx, const auto& bg) {
+    auto& dst = platform.hd_frame.bg_layouts[idx];
+    dst.screen_address = static_cast<std::uint16_t>(bg.io.screenAddress);
+    dst.tiledata_address = static_cast<std::uint16_t>(bg.io.tiledataAddress);
+    dst.hoffset = static_cast<std::uint16_t>(bg.io.hoffset);
+    dst.voffset = static_cast<std::uint16_t>(bg.io.voffset);
+    dst.screen_size = static_cast<std::uint8_t>(bg.io.screenSize);
+    dst.tile_size = static_cast<std::uint8_t>(bg.io.tileSize);
+    dst.mode = bg.io.mode <= 2u ? static_cast<std::uint8_t>(bg.io.mode) : static_cast<std::uint8_t>(0xff);
+  };
+  capture_bg(0, ppu.bg1);
+  capture_bg(1, ppu.bg2);
+  capture_bg(2, ppu.bg3);
+  capture_bg(3, ppu.bg4);
+
   auto& oam = ares::SuperFamicom::ppuPerformanceImpl.obj.oam;
   for(unsigned i = 0; i < platform.hd_oam.size(); ++i) platform.hd_oam[i] = oam.read(i);
   for(const auto addr : platform.hd_wram) {
@@ -268,6 +283,7 @@ auto capture_hd_scanline(void* context, const CapturePPU& ppu) -> void {
     capture_hd_scene(platform, ppu, y, mode7);
     if(mode7) capture_mode7_map(platform, ppu, colors);
     std::copy_n(ppu.vram.data, platform.hd_vram.size(), platform.hd_vram.begin());
+    frame.vram.assign(platform.hd_vram.begin(), platform.hd_vram.end());
     platform.hd_has_scene = true;
   }
 
@@ -309,6 +325,8 @@ auto finish_hd_frame(HeadlessPlatform& platform) -> void {
     frame.mode7_raster_changed = false;
     frame.mode7_start_line = 0;
     frame.mode7_map.clear();
+    frame.bg_layouts = {};
+    frame.vram.clear();
     platform.tap.begin_frame(platform.frame_index, frame.width, frame.height);
     return;
   }

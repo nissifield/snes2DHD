@@ -28,6 +28,7 @@ struct PreviewDraw {
   bool repeat = false;
   bool overlay = false;
   bool shadow_receiver = true;
+  bool depth_tested = false;
   PreviewBlend blend = PreviewBlend::Normal;
   std::vector<Vertex> mesh_vertices;
   std::vector<std::uint32_t> mesh_indices;
@@ -39,8 +40,12 @@ public:
   ~GpuPresenter();
 
   bool init(SDL_Window* window);
+  bool init_offscreen();
   bool present(std::span<const PreviewTexture> textures, std::span<const PreviewDraw> draws,
                const Mat4& view_proj, const LightingUniforms& lighting, bool hd, float aspect);
+  bool render_offscreen(std::span<const PreviewTexture> textures, std::span<const PreviewDraw> draws,
+                        const Mat4& view_proj, const LightingUniforms& lighting, bool hd, float aspect,
+                        int width, int height, std::vector<std::uint8_t>& out_rgba);
   const std::string& last_error() const noexcept { return last_error_; }
 
 private:

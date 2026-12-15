@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #include <frontend/hd_preview.hpp>
 #include <scene/scene_builder.hpp>
+#include <tools/tile_hash.hpp>
 
 #include <algorithm>
 #include <cmath>
@@ -415,6 +416,54 @@ int check_voxel_sprites() {
   return 0;
 }
 
+int check_bg_tile_extrusion() {
+  using namespace snes2dhd;
+  constexpr unsigned size = 32;
+  FrameState state;
+  state.width = state.height = size;
+  state.reg_writes = {{0, 0x05, 1}, {0, 0x2c, 1}};
+  HdFrame frame;
+  frame.valid = true;
+  frame.width = frame.height = size;
+  frame.backdrop.resize(size * size, 0xff000000u);
+  frame.backgrounds[0].resize(size * size, 0xff4488ccu);
+  frame.priorities[0] = 2;
+  frame.bg_layouts[0] = HdBgLayout{0x0000u, 0x1000u, 0u, 0u, 0u, 0u, 1u};
+  frame.vram.assign(32768u, 0u);
+  // Put tile 1 at map cell (1, 1) (pixels [8..16) x [8..16)) and populate its 4bpp bytes at word 0x1010.
+  frame.vram[32 + 1] = 1u;
+  std::array<std::uint8_t, 32> raw{};
+  for(unsigned i = 0; i < 16u; ++i) {
+    const std::uint16_t word = static_cast<std::uint16_t>(0x1100u + i);
+    frame.vram[0x1000u + 16u + i] = word;
+    raw[i * 2u] = static_cast<std::uint8_t>(word & 0xffu);
+    raw[i * 2u + 1u] = static_cast<std::uint8_t>((word >> 8u) & 0xffu);
+  }
+  const std::string tile_sha = tools::hash_tile_bytes(raw);
+
+  profile::Profile profile;
+  auto& rule = profile.scenes.emplace_back();
+  rule.layers = {{0, profile::RenderMode::Flat, 0.04f, 26.0f, false, true}};
+  rule.tiles = {{tile_sha, profile::RenderMode::Voxel, 0.0f, 0.12f}};
+  const auto preview = detail::make_hd_preview(frame, scene::build_scene(state, profile), 4.0f / 3.0f);
+  const auto mesh_it = std::find_if(preview.draws.begin(), preview.draws.end(),
+      [](const auto& d) { return !d.mesh_vertices.empty() && d.sprite_tag == 0; });
+  if(mesh_it == preview.draws.end()) return fail("expected 3D extruded BG tile mesh draw");
+  if(!mesh_it->depth_tested || mesh_it->mesh_vertices.size() != 20u || mesh_it->mesh_indices.size() != 30u)
+    return fail("isolated extruded BG tile must emit 5 CCW faces (20 verts, 30 indices) with depth_tested");
+  for(std::size_t i = 0; i < mesh_it->mesh_indices.size(); i += 3u) {
+    const auto& a = mesh_it->mesh_vertices[mesh_it->mesh_indices[i]];
+    const auto& b = mesh_it->mesh_vertices[mesh_it->mesh_indices[i + 1u]];
+    const auto& c = mesh_it->mesh_vertices[mesh_it->mesh_indices[i + 2u]];
+    const float w = ((b.y - a.y) * (c.z - a.z) - (b.z - a.z) * (c.y - a.y)) * a.nx
+        + ((b.z - a.z) * (c.x - a.x) - (b.x - a.x) * (c.z - a.z)) * a.ny
+        + ((b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x)) * a.nz;
+    if(!(w > 0.0f)) return fail("extruded BG tile mesh must preserve CCW winding");
+  }
+  std::puts("hd_preview: bg_tile_extrusion=ok");
+  return 0;
+}
+
 }  // namespace
 
 int main() {
@@ -425,6 +474,7 @@ int main() {
   if(check_mode7_hdma_override()) return 1;
   if(check_color_math()) return 1;
   if(check_voxel_sprites()) return 1;
+  if(check_bg_tile_extrusion()) return 1;
   constexpr unsigned size = 32;
   FrameState state;
   state.width = state.height = size;

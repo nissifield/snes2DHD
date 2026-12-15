@@ -96,7 +96,7 @@ add_library(snes2dhd_scene STATIC
   src/scene/scene_builder.cpp
 )
 target_include_directories(snes2dhd_scene PUBLIC ${CMAKE_SOURCE_DIR}/src)
-target_link_libraries(snes2dhd_scene PUBLIC snes2dhd_profile PRIVATE snes2dhd_tools)
+target_link_libraries(snes2dhd_scene PUBLIC snes2dhd_profile snes2dhd_tools)
 
 add_executable(test_scene_builder tests/scene/test_scene_builder.cpp)
 target_link_libraries(test_scene_builder PRIVATE snes2dhd_scene snes2dhd_tools)
@@ -104,6 +104,9 @@ target_link_libraries(test_scene_builder PRIVATE snes2dhd_scene snes2dhd_tools)
 find_package(SDL3 REQUIRED CONFIG COMPONENTS SDL3)
 add_executable(snes2dhd src/frontend/main.cpp src/frontend/hd_preview.cpp)
 target_link_libraries(snes2dhd PRIVATE snes2dhd_core snes2dhd_renderer SDL3::SDL3)
+
+add_executable(snes2dhd-gpu-snap src/tools/gpu_snap.cpp src/frontend/hd_preview.cpp)
+target_link_libraries(snes2dhd-gpu-snap PRIVATE snes2dhd_core snes2dhd_renderer SDL3::SDL3)
 
 add_executable(test_keyboard_input tests/frontend/test_keyboard_input.cpp)
 target_include_directories(test_keyboard_input PRIVATE ${CMAKE_SOURCE_DIR}/src)

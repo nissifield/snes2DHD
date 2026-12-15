@@ -377,6 +377,25 @@ auto main(int argc, char** argv) -> int {
       const snes2dhd::renderer::PreviewTexture stock{
           frame.pixels, static_cast<int>(frame.width), static_cast<int>(frame.height)};
       hd = !preview.draws.empty();
+      static const bool diag_enabled = std::getenv("SNES2DHD_DIAG") != nullptr;
+      if(diag_enabled && render_toggle.hd2d_enabled) {
+        static std::string last_diag;
+        const auto& hf = snes2dhd::last_hd_frame();
+        const auto& fs = snes2dhd::last_frame_state();
+        int w47e = -1, w6c4 = -1;
+        for(const auto& m : fs.mem_writes) {
+          if(m.space == snes2dhd::MemorySpace::Wram && m.addr == 1150) w47e = m.value;
+          if(m.space == snes2dhd::MemorySpace::Wram && m.addr == 1732) w6c4 = m.value;
+        }
+        char buf[192];
+        std::snprintf(buf, sizeof(buf), "hd=%d valid=%d 0x47E=%d 0x6C4=0x%x cm=%d m7=%d",
+            (int)hd, (int)hf.valid, w47e, w6c4 < 0 ? 0 : w6c4, (int)hf.color_math_used, (int)hf.mode7);
+        if(last_diag != buf) {
+          last_diag = buf;
+          std::fprintf(stderr, "[DIAG] %s\n", buf);
+          std::fflush(stderr);
+        }
+      }
       const bool presented = hd
           ? gpu->present(preview.textures, preview.draws, preview.view_proj, preview.lighting, true, hd_aspect)
           : gpu->present(std::span(&stock, 1), std::span(&stock_quad, 1), identity, {}, false, stock_aspect);

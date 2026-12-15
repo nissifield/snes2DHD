@@ -35,19 +35,27 @@ auto shader(SDL_GPUDevice* device, std::span<const std::uint32_t> code, SDL_GPUS
   return SDL_CreateGPUShader(device, &info);
 }
 
-enum class PipelineKind { Scene, SceneAdd, SceneSub, Shadow, Post, Overlay };
+enum class PipelineKind { Scene, SceneMesh, SceneAdd, SceneSub, Shadow, Bloom, Post, Overlay };
 
-auto pipeline(SDL_GPUDevice* device, SDL_GPUTextureFormat swapchain_format,
+auto pipeline(SDL_GPUDevice* device, SDL_GPUTextureFormat hdr_format, SDL_GPUTextureFormat swapchain_format,
               PipelineKind kind, SDL_GPUTextureFormat stencil_format) -> SDL_GPUGraphicsPipeline* {
-  const bool uses_scene_shaders = kind != PipelineKind::Post;
-  const bool is_scene_pass = kind == PipelineKind::Scene || kind == PipelineKind::SceneAdd
-      || kind == PipelineKind::SceneSub || kind == PipelineKind::Shadow;
+  const bool is_fullscreen = kind == PipelineKind::Post || kind == PipelineKind::Bloom;
+  const bool uses_scene_shaders = !is_fullscreen;
+  const bool is_scene_pass = kind == PipelineKind::Scene || kind == PipelineKind::SceneMesh
+      || kind == PipelineKind::SceneAdd || kind == PipelineKind::SceneSub || kind == PipelineKind::Shadow;
   const bool shadow = kind == PipelineKind::Shadow;
+  const bool depth_mesh = kind == PipelineKind::SceneMesh;
   SDL_GPUShader* vert = uses_scene_shaders ? shader(device, shaders::SceneVertex, SDL_GPU_SHADERSTAGE_VERTEX, 0, 1)
                                            : shader(device, shaders::PostVertex, SDL_GPU_SHADERSTAGE_VERTEX, 0, 0);
   if(!vert) return nullptr;
-  SDL_GPUShader* frag = uses_scene_shaders ? shader(device, shaders::SceneFragment, SDL_GPU_SHADERSTAGE_FRAGMENT, 1, 1)
-                                           : shader(device, shaders::PostFragment, SDL_GPU_SHADERSTAGE_FRAGMENT, 2, 1);
+  SDL_GPUShader* frag = nullptr;
+  if(uses_scene_shaders) {
+    frag = shader(device, shaders::SceneFragment, SDL_GPU_SHADERSTAGE_FRAGMENT, 1, 1);
+  } else if(kind == PipelineKind::Bloom) {
+    frag = shader(device, shaders::BloomFragment, SDL_GPU_SHADERSTAGE_FRAGMENT, 1, 1);
+  } else {
+    frag = shader(device, shaders::PostFragment, SDL_GPU_SHADERSTAGE_FRAGMENT, 4, 1);
+  }
   if(!frag) {
     SDL_ReleaseGPUShader(device, vert);
     return nullptr;
@@ -60,7 +68,7 @@ auto pipeline(SDL_GPUDevice* device, SDL_GPUTextureFormat swapchain_format,
     {2, 0, SDL_GPU_VERTEXELEMENTFORMAT_FLOAT3, offsetof(Vertex, nx)},
   };
   SDL_GPUColorTargetDescription targets[2]{};
-  targets[0].format = is_scene_pass ? ColorFormat : swapchain_format;
+  targets[0].format = (is_scene_pass || kind == PipelineKind::Bloom) ? hdr_format : swapchain_format;
   targets[1].format = DepthFormat;
   targets[1].blend_state.enable_color_write_mask = shadow;
   if(uses_scene_shaders) {
@@ -96,6 +104,9 @@ auto pipeline(SDL_GPUDevice* device, SDL_GPUTextureFormat swapchain_format,
     info.target_info.depth_stencil_format = stencil_format;
     info.target_info.has_depth_stencil_target = true;
     auto& stencil = info.depth_stencil_state;
+    stencil.enable_depth_test = depth_mesh;
+    stencil.enable_depth_write = depth_mesh;
+    stencil.compare_op = SDL_GPU_COMPAREOP_LESS_OR_EQUAL;
     stencil.enable_stencil_test = true;
     stencil.compare_mask = 1;
     stencil.write_mask = shadow ? 0 : 1;
@@ -155,12 +166,15 @@ struct GpuPresenter::State {
   SDL_Window* window = nullptr;
   SDL_GPUDevice* device = nullptr;
   SDL_GPUGraphicsPipeline* scene_pipeline = nullptr;
+  SDL_GPUGraphicsPipeline* scene_mesh_pipeline = nullptr;
   SDL_GPUGraphicsPipeline* scene_add_pipeline = nullptr;
   SDL_GPUGraphicsPipeline* scene_sub_pipeline = nullptr;
   SDL_GPUGraphicsPipeline* shadow_pipeline = nullptr;
+  SDL_GPUGraphicsPipeline* bloom_pipeline = nullptr;
   SDL_GPUGraphicsPipeline* post_pipeline = nullptr;
   SDL_GPUGraphicsPipeline* overlay_pipeline = nullptr;
   SDL_GPUSampler* sampler = nullptr;
+  SDL_GPUSampler* linear_sampler = nullptr;
   SDL_GPUBuffer* vertex_buffer = nullptr;
   SDL_GPUBuffer* index_buffer = nullptr;
   SDL_GPUTransferBuffer* upload = nullptr;
@@ -170,6 +184,15 @@ struct GpuPresenter::State {
   SDL_GPUTexture* scene_color = nullptr;
   SDL_GPUTexture* scene_depth = nullptr;
   SDL_GPUTexture* scene_stencil = nullptr;
+  SDL_GPUTexture* bloom_half_a = nullptr;
+  SDL_GPUTexture* bloom_half_b = nullptr;
+  SDL_GPUTexture* bloom_quarter_a = nullptr;
+  SDL_GPUTexture* bloom_quarter_b = nullptr;
+  SDL_GPUTexture* offscreen_out = nullptr;
+  SDL_GPUTransferBuffer* download = nullptr;
+  Uint32 offscreen_width = 0;
+  Uint32 offscreen_height = 0;
+  SDL_GPUTextureFormat hdr_format = ColorFormat;
   SDL_GPUTextureFormat stencil_format = SDL_GPU_TEXTUREFORMAT_INVALID;
   Uint32 target_width = 0;
   Uint32 target_height = 0;
@@ -179,18 +202,27 @@ struct GpuPresenter::State {
     if(!device) return;
     if(window) SDL_ReleaseWindowFromGPUDevice(device, window);
     for(const auto& image : images) SDL_ReleaseGPUTexture(device, image.texture);
+    SDL_ReleaseGPUTransferBuffer(device, download);
+    SDL_ReleaseGPUTexture(device, offscreen_out);
+    SDL_ReleaseGPUTexture(device, bloom_quarter_b);
+    SDL_ReleaseGPUTexture(device, bloom_quarter_a);
+    SDL_ReleaseGPUTexture(device, bloom_half_b);
+    SDL_ReleaseGPUTexture(device, bloom_half_a);
     SDL_ReleaseGPUTexture(device, scene_color);
     SDL_ReleaseGPUTexture(device, scene_depth);
     SDL_ReleaseGPUTexture(device, scene_stencil);
     SDL_ReleaseGPUBuffer(device, vertex_buffer);
     SDL_ReleaseGPUBuffer(device, index_buffer);
     SDL_ReleaseGPUTransferBuffer(device, upload);
+    SDL_ReleaseGPUSampler(device, linear_sampler);
     SDL_ReleaseGPUSampler(device, sampler);
     SDL_ReleaseGPUGraphicsPipeline(device, overlay_pipeline);
     SDL_ReleaseGPUGraphicsPipeline(device, post_pipeline);
+    SDL_ReleaseGPUGraphicsPipeline(device, bloom_pipeline);
     SDL_ReleaseGPUGraphicsPipeline(device, shadow_pipeline);
     SDL_ReleaseGPUGraphicsPipeline(device, scene_sub_pipeline);
     SDL_ReleaseGPUGraphicsPipeline(device, scene_add_pipeline);
+    SDL_ReleaseGPUGraphicsPipeline(device, scene_mesh_pipeline);
     SDL_ReleaseGPUGraphicsPipeline(device, scene_pipeline);
     SDL_DestroyGPUDevice(device);
   }
@@ -236,25 +268,40 @@ struct GpuPresenter::State {
 
   bool prepare_targets(Uint32 width, Uint32 height) {
     if(width == target_width && height == target_height) return true;
-    auto* color = make_texture(device, ColorFormat, TargetUsage, width, height);
-    if(!color) return false;
-    auto* depth = make_texture(device, DepthFormat, TargetUsage, width, height);
-    if(!depth) {
-      SDL_ReleaseGPUTexture(device, color);
-      return false;
-    }
-    auto* stencil = make_texture(device, stencil_format, SDL_GPU_TEXTUREUSAGE_DEPTH_STENCIL_TARGET, width, height);
-    if(!stencil) {
-      SDL_ReleaseGPUTexture(device, color);
+    const Uint32 hw = std::max(1u, width / 2u);
+    const Uint32 hh = std::max(1u, height / 2u);
+    const Uint32 qw = std::max(1u, width / 4u);
+    const Uint32 qh = std::max(1u, height / 4u);
+    auto* color = make_texture(device, hdr_format, TargetUsage, width, height);
+    auto* depth = color ? make_texture(device, DepthFormat, TargetUsage, width, height) : nullptr;
+    auto* stencil = depth ? make_texture(device, stencil_format, SDL_GPU_TEXTUREUSAGE_DEPTH_STENCIL_TARGET, width, height) : nullptr;
+    auto* bh_a = stencil ? make_texture(device, hdr_format, TargetUsage, hw, hh) : nullptr;
+    auto* bh_b = bh_a ? make_texture(device, hdr_format, TargetUsage, hw, hh) : nullptr;
+    auto* bq_a = bh_b ? make_texture(device, hdr_format, TargetUsage, qw, qh) : nullptr;
+    auto* bq_b = bq_a ? make_texture(device, hdr_format, TargetUsage, qw, qh) : nullptr;
+    if(!bq_b) {
+      SDL_ReleaseGPUTexture(device, bq_a);
+      SDL_ReleaseGPUTexture(device, bh_b);
+      SDL_ReleaseGPUTexture(device, bh_a);
+      SDL_ReleaseGPUTexture(device, stencil);
       SDL_ReleaseGPUTexture(device, depth);
+      SDL_ReleaseGPUTexture(device, color);
       return false;
     }
+    SDL_ReleaseGPUTexture(device, bloom_quarter_b);
+    SDL_ReleaseGPUTexture(device, bloom_quarter_a);
+    SDL_ReleaseGPUTexture(device, bloom_half_b);
+    SDL_ReleaseGPUTexture(device, bloom_half_a);
     SDL_ReleaseGPUTexture(device, scene_color);
     SDL_ReleaseGPUTexture(device, scene_depth);
     SDL_ReleaseGPUTexture(device, scene_stencil);
     scene_color = color;
     scene_depth = depth;
     scene_stencil = stencil;
+    bloom_half_a = bh_a;
+    bloom_half_b = bh_b;
+    bloom_quarter_a = bq_a;
+    bloom_quarter_b = bq_b;
     target_width = width;
     target_height = height;
     return true;
@@ -274,25 +321,35 @@ bool GpuPresenter::init(SDL_Window* window) {
   auto state = std::make_unique<State>();
   state->device = SDL_CreateGPUDevice(SDL_GPU_SHADERFORMAT_SPIRV, false, "vulkan");
   if(!state->device) return fail("create Vulkan device");
-  if(!SDL_ClaimWindowForGPUDevice(state->device, window)) return fail("claim GPU window");
-  state->window = window;
-  if(SDL_WindowSupportsGPUPresentMode(state->device, window, SDL_GPU_PRESENTMODE_IMMEDIATE))
-    (void)SDL_SetGPUSwapchainParameters(state->device, window, SDL_GPU_SWAPCHAINCOMPOSITION_SDR, SDL_GPU_PRESENTMODE_IMMEDIATE);
-  const auto format = SDL_GetGPUSwapchainTextureFormat(state->device, window);
+  SDL_GPUTextureFormat format = ColorFormat;
+  if(window) {
+    if(!SDL_ClaimWindowForGPUDevice(state->device, window)) return fail("claim GPU window");
+    state->window = window;
+    if(SDL_WindowSupportsGPUPresentMode(state->device, window, SDL_GPU_PRESENTMODE_IMMEDIATE))
+      (void)SDL_SetGPUSwapchainParameters(state->device, window, SDL_GPU_SWAPCHAINCOMPOSITION_SDR, SDL_GPU_PRESENTMODE_IMMEDIATE);
+    format = SDL_GetGPUSwapchainTextureFormat(state->device, window);
+  }
+  state->hdr_format = SDL_GPUTextureSupportsFormat(state->device, SDL_GPU_TEXTUREFORMAT_R16G16B16A16_FLOAT,
+      SDL_GPU_TEXTURETYPE_2D, TargetUsage)
+      ? SDL_GPU_TEXTUREFORMAT_R16G16B16A16_FLOAT : ColorFormat;
   state->stencil_format = SDL_GPUTextureSupportsFormat(state->device, SDL_GPU_TEXTUREFORMAT_D24_UNORM_S8_UINT,
       SDL_GPU_TEXTURETYPE_2D, SDL_GPU_TEXTUREUSAGE_DEPTH_STENCIL_TARGET)
       ? SDL_GPU_TEXTUREFORMAT_D24_UNORM_S8_UINT : SDL_GPU_TEXTUREFORMAT_D32_FLOAT_S8_UINT;
-  state->scene_pipeline = pipeline(state->device, format, PipelineKind::Scene, state->stencil_format);
+  state->scene_pipeline = pipeline(state->device, state->hdr_format, format, PipelineKind::Scene, state->stencil_format);
   if(!state->scene_pipeline) return fail("create scene pipeline");
-  state->scene_add_pipeline = pipeline(state->device, format, PipelineKind::SceneAdd, state->stencil_format);
+  state->scene_mesh_pipeline = pipeline(state->device, state->hdr_format, format, PipelineKind::SceneMesh, state->stencil_format);
+  if(!state->scene_mesh_pipeline) return fail("create scene mesh pipeline");
+  state->scene_add_pipeline = pipeline(state->device, state->hdr_format, format, PipelineKind::SceneAdd, state->stencil_format);
   if(!state->scene_add_pipeline) return fail("create additive scene pipeline");
-  state->scene_sub_pipeline = pipeline(state->device, format, PipelineKind::SceneSub, state->stencil_format);
+  state->scene_sub_pipeline = pipeline(state->device, state->hdr_format, format, PipelineKind::SceneSub, state->stencil_format);
   if(!state->scene_sub_pipeline) return fail("create subtractive scene pipeline");
-  state->shadow_pipeline = pipeline(state->device, format, PipelineKind::Shadow, state->stencil_format);
+  state->shadow_pipeline = pipeline(state->device, state->hdr_format, format, PipelineKind::Shadow, state->stencil_format);
   if(!state->shadow_pipeline) return fail("create shadow pipeline");
-  state->post_pipeline = pipeline(state->device, format, PipelineKind::Post, state->stencil_format);
+  state->bloom_pipeline = pipeline(state->device, state->hdr_format, format, PipelineKind::Bloom, state->stencil_format);
+  if(!state->bloom_pipeline) return fail("create bloom pipeline");
+  state->post_pipeline = pipeline(state->device, state->hdr_format, format, PipelineKind::Post, state->stencil_format);
   if(!state->post_pipeline) return fail("create post-processing pipeline");
-  state->overlay_pipeline = pipeline(state->device, format, PipelineKind::Overlay, state->stencil_format);
+  state->overlay_pipeline = pipeline(state->device, state->hdr_format, format, PipelineKind::Overlay, state->stencil_format);
   if(!state->overlay_pipeline) return fail("create overlay pipeline");
 
   SDL_GPUSamplerCreateInfo sampler{};
@@ -304,12 +361,34 @@ bool GpuPresenter::init(SDL_Window* window) {
   sampler.address_mode_w = SDL_GPU_SAMPLERADDRESSMODE_CLAMP_TO_EDGE;
   state->sampler = SDL_CreateGPUSampler(state->device, &sampler);
   if(!state->sampler) return fail("create nearest sampler");
+
+  SDL_GPUSamplerCreateInfo linear{};
+  linear.min_filter = SDL_GPU_FILTER_LINEAR;
+  linear.mag_filter = SDL_GPU_FILTER_LINEAR;
+  linear.mipmap_mode = SDL_GPU_SAMPLERMIPMAPMODE_LINEAR;
+  linear.address_mode_u = SDL_GPU_SAMPLERADDRESSMODE_CLAMP_TO_EDGE;
+  linear.address_mode_v = SDL_GPU_SAMPLERADDRESSMODE_CLAMP_TO_EDGE;
+  linear.address_mode_w = SDL_GPU_SAMPLERADDRESSMODE_CLAMP_TO_EDGE;
+  state->linear_sampler = SDL_CreateGPUSampler(state->device, &linear);
+  if(!state->linear_sampler) return fail("create linear sampler");
   state_ = std::move(state);
   return true;
 }
 
+bool GpuPresenter::init_offscreen() {
+  return init(nullptr);
+}
+
 bool GpuPresenter::present(std::span<const PreviewTexture> textures, std::span<const PreviewDraw> draws,
                            const Mat4& view_proj, const LightingUniforms& lighting, bool hd, float aspect) {
+  std::vector<std::uint8_t> unused;
+  return render_offscreen(textures, draws, view_proj, lighting, hd, aspect, 0, 0, unused);
+}
+
+bool GpuPresenter::render_offscreen(std::span<const PreviewTexture> textures, std::span<const PreviewDraw> draws,
+                                    const Mat4& view_proj, const LightingUniforms& lighting, bool hd, float aspect,
+                                    int out_width, int out_height, std::vector<std::uint8_t>& out_rgba) {
+  const bool offscreen = out_width > 0 && out_height > 0;
   last_error_.clear();
   auto invalid = [&](const char* message) { last_error_ = message; return false; };
   auto fail = [&](const char* call) {
@@ -365,9 +444,29 @@ bool GpuPresenter::present(std::span<const PreviewTexture> textures, std::span<c
   }
 
   auto& s = *state_;
-  int width = 0, height = 0;
-  if(!SDL_GetWindowSizeInPixels(s.window, &width, &height)) return fail("get drawable size");
+  int width = out_width, height = out_height;
+  if(!offscreen) {
+    if(!s.window) return invalid("GPU presenter has no window");
+    if(!SDL_GetWindowSizeInPixels(s.window, &width, &height)) return fail("get drawable size");
+  }
   if(width <= 0 || height <= 0) return true;
+  if(offscreen && (static_cast<Uint32>(width) != s.offscreen_width || static_cast<Uint32>(height) != s.offscreen_height)) {
+    auto* tex = make_texture(s.device, ColorFormat, SDL_GPU_TEXTUREUSAGE_COLOR_TARGET,
+                             static_cast<Uint32>(width), static_cast<Uint32>(height));
+    const SDL_GPUTransferBufferCreateInfo dl_info{
+        SDL_GPU_TRANSFERBUFFERUSAGE_DOWNLOAD, static_cast<Uint32>(width) * static_cast<Uint32>(height) * 4u, 0};
+    auto* dl = tex ? SDL_CreateGPUTransferBuffer(s.device, &dl_info) : nullptr;
+    if(!dl) {
+      SDL_ReleaseGPUTexture(s.device, tex);
+      return fail("create offscreen readback target");
+    }
+    SDL_ReleaseGPUTransferBuffer(s.device, s.download);
+    SDL_ReleaseGPUTexture(s.device, s.offscreen_out);
+    s.offscreen_out = tex;
+    s.download = dl;
+    s.offscreen_width = static_cast<Uint32>(width);
+    s.offscreen_height = static_cast<Uint32>(height);
+  }
   const auto scene_box = letterbox(static_cast<Uint32>(width), static_cast<Uint32>(height), aspect);
   if(!s.prepare_targets(static_cast<Uint32>(scene_box.w), static_cast<Uint32>(scene_box.h))) return fail("create scene targets");
   if(!s.prepare_upload(textures, vertex_size, index_size, upload_size)) return fail("allocate GPU preview upload");
@@ -420,7 +519,8 @@ bool GpuPresenter::present(std::span<const PreviewTexture> textures, std::span<c
   const std::array scene_targets{target(s.scene_color, true), target(s.scene_depth, true)};
   SDL_GPUDepthStencilTargetInfo stencil_target{};
   stencil_target.texture = s.scene_stencil;
-  stencil_target.load_op = SDL_GPU_LOADOP_DONT_CARE;
+  stencil_target.clear_depth = 1.0f;
+  stencil_target.load_op = SDL_GPU_LOADOP_CLEAR;
   stencil_target.store_op = SDL_GPU_STOREOP_DONT_CARE;
   stencil_target.stencil_load_op = SDL_GPU_LOADOP_CLEAR;
   stencil_target.stencil_store_op = SDL_GPU_STOREOP_DONT_CARE;
@@ -456,6 +556,8 @@ bool GpuPresenter::present(std::span<const PreviewTexture> textures, std::span<c
         next = s.scene_add_pipeline;
       } else if(draw.blend == PreviewBlend::Sub || draw.blend == PreviewBlend::SubHalf) {
         next = s.scene_sub_pipeline;
+      } else if(!draw.mesh_vertices.empty() || draw.depth_tested) {
+        next = s.scene_mesh_pipeline;
       }
     }
     if(next != active_pipeline) {
@@ -475,19 +577,56 @@ bool GpuPresenter::present(std::span<const PreviewTexture> textures, std::span<c
     SDL_BindGPUVertexBuffers(pass, 0, &vertex_binding, 1);
     const SDL_GPUTextureSamplerBinding image{s.images[draw.texture].texture, s.sampler};
     SDL_BindGPUFragmentSamplers(pass, 0, &image, 1);
-    const float uniforms[] = {ambient, direction[0], direction[1], direction[2],
+    const float draw_ambient = (hd && next == s.scene_add_pipeline) ? 1.35f : ambient;
+    const float uniforms[] = {draw_ambient, direction[0], direction[1], direction[2],
         static_cast<float>(draw.sprite_tag), draw.shadow ? 1.0f : 0.0f, hd ? 1.0f : 0.0f, draw.repeat ? 1.0f : 0.0f};
     SDL_PushGPUFragmentUniformData(cmd, 0, uniforms, sizeof(uniforms));
     SDL_DrawGPUIndexedPrimitives(pass, spans[i].index_count, 1, spans[i].first_index, 0, 0);
   }
   SDL_EndGPURenderPass(pass);
 
+  const float bloom_strength = bounded(lighting.bloom, 10.0f);
+  if(hd && bloom_strength > 0.0f) {
+    auto run_bloom = [&](SDL_GPUTexture* src, SDL_GPUTexture* dst, float dx, float dy, float threshold, float mode) {
+      const auto out = target(dst, true);
+      auto* bpass = SDL_BeginGPURenderPass(cmd, &out, 1, nullptr);
+      if(!bpass) return false;
+      SDL_BindGPUGraphicsPipeline(bpass, s.bloom_pipeline);
+      const SDL_GPUTextureSamplerBinding input{src, s.linear_sampler};
+      SDL_BindGPUFragmentSamplers(bpass, 0, &input, 1);
+      const float params[] = {dx, dy, threshold, mode};
+      SDL_PushGPUFragmentUniformData(cmd, 0, params, sizeof(params));
+      SDL_DrawGPUPrimitives(bpass, 3, 1, 0, 0);
+      SDL_EndGPURenderPass(bpass);
+      return true;
+    };
+    const float inv_w = 1.0f / static_cast<float>(std::max(1u, s.target_width));
+    const float inv_h = 1.0f / static_cast<float>(std::max(1u, s.target_height));
+    const float inv_hw = 1.0f / static_cast<float>(std::max(1u, s.target_width / 2u));
+    const float inv_hh = 1.0f / static_cast<float>(std::max(1u, s.target_height / 2u));
+    const float inv_qw = 1.0f / static_cast<float>(std::max(1u, s.target_width / 4u));
+    const float inv_qh = 1.0f / static_cast<float>(std::max(1u, s.target_height / 4u));
+    if(!run_bloom(s.scene_color, s.bloom_half_a, inv_w, inv_h, 0.78f, 0.0f)
+        || !run_bloom(s.bloom_half_a, s.bloom_half_b, inv_hw, 0.0f, 0.0f, 1.0f)
+        || !run_bloom(s.bloom_half_b, s.bloom_half_a, 0.0f, inv_hh, 0.0f, 1.0f)
+        || !run_bloom(s.bloom_half_a, s.bloom_quarter_b, inv_qw * 1.4f, 0.0f, 0.0f, 1.0f)
+        || !run_bloom(s.bloom_quarter_b, s.bloom_quarter_a, 0.0f, inv_qh * 1.4f, 0.0f, 1.0f)) {
+      return cancel("run GPU bloom pass");
+    }
+  }
+
   SDL_GPUTexture* swapchain = nullptr;
   Uint32 swap_width = 0, swap_height = 0;
-  if(!SDL_WaitAndAcquireGPUSwapchainTexture(cmd, s.window, &swapchain, &swap_width, &swap_height))
-    return cancel("acquire GPU swapchain");
-  if(!swapchain) return SDL_SubmitGPUCommandBuffer(cmd) || fail("submit minimized GPU preview");
-  const auto screen = target(swapchain, false);
+  if(offscreen) {
+    swapchain = s.offscreen_out;
+    swap_width = s.offscreen_width;
+    swap_height = s.offscreen_height;
+  } else {
+    if(!SDL_WaitAndAcquireGPUSwapchainTexture(cmd, s.window, &swapchain, &swap_width, &swap_height))
+      return cancel("acquire GPU swapchain");
+    if(!swapchain) return SDL_SubmitGPUCommandBuffer(cmd) || fail("submit minimized GPU preview");
+  }
+  const auto screen = target(swapchain, offscreen);
   pass = SDL_BeginGPURenderPass(cmd, &screen, 1, nullptr);
   if(!pass) {
     fail("begin GPU presentation pass");
@@ -497,9 +636,15 @@ bool GpuPresenter::present(std::span<const PreviewTexture> textures, std::span<c
   const auto screen_box = letterbox(swap_width, swap_height, aspect);
   SDL_SetGPUViewport(pass, &screen_box);
   SDL_BindGPUGraphicsPipeline(pass, s.post_pipeline);
-  const SDL_GPUTextureSamplerBinding layers[] = {{s.scene_color, s.sampler}, {s.scene_depth, s.sampler}};
-  SDL_BindGPUFragmentSamplers(pass, 0, layers, 2);
-  const float effects[] = {bounded(lighting.bloom, 10.0f), bounded(lighting.dof, 10.0f),
+  const bool has_bloom = hd && bloom_strength > 0.0f;
+  const SDL_GPUTextureSamplerBinding layers[] = {
+      {s.scene_color, hd ? s.linear_sampler : s.sampler},
+      {s.scene_depth, s.sampler},
+      {has_bloom ? s.bloom_half_a : s.scene_color, s.linear_sampler},
+      {has_bloom ? s.bloom_quarter_a : s.scene_color, s.linear_sampler},
+  };
+  SDL_BindGPUFragmentSamplers(pass, 0, layers, 4);
+  const float effects[] = {bloom_strength, bounded(lighting.dof, 10.0f),
                            bounded(lighting.tilt_shift, 1.0f), hd ? 1.0f : 0.0f};
   SDL_PushGPUFragmentUniformData(cmd, 0, effects, sizeof(effects));
   SDL_DrawGPUPrimitives(pass, 3, 1, 0, 0);
@@ -524,6 +669,25 @@ bool GpuPresenter::present(std::span<const PreviewTexture> textures, std::span<c
     SDL_DrawGPUIndexedPrimitives(pass, spans[i].index_count, 1, spans[i].first_index, 0, 0);
   }
   SDL_EndGPURenderPass(pass);
+  if(offscreen) {
+    auto* dl_copy = SDL_BeginGPUCopyPass(cmd);
+    if(!dl_copy) return cancel("begin offscreen readback pass");
+    const SDL_GPUTextureRegion src_reg{s.offscreen_out, 0, 0, 0, 0, 0, s.offscreen_width, s.offscreen_height, 1};
+    const SDL_GPUTextureTransferInfo dst_info{s.download, 0, s.offscreen_width, s.offscreen_height};
+    SDL_DownloadFromGPUTexture(dl_copy, &src_reg, &dst_info);
+    SDL_EndGPUCopyPass(dl_copy);
+    auto* fence = SDL_SubmitGPUCommandBufferAndAcquireFence(cmd);
+    if(!fence) return fail("submit offscreen GPU preview");
+    const bool waited = SDL_WaitForGPUFences(s.device, true, &fence, 1);
+    SDL_ReleaseGPUFence(s.device, fence);
+    if(!waited) return fail("wait for offscreen GPU preview");
+    const auto* mapped = static_cast<const std::uint8_t*>(SDL_MapGPUTransferBuffer(s.device, s.download, false));
+    if(!mapped) return fail("map offscreen GPU readback");
+    const std::size_t bytes = static_cast<std::size_t>(s.offscreen_width) * s.offscreen_height * 4u;
+    out_rgba.assign(mapped, mapped + bytes);
+    SDL_UnmapGPUTransferBuffer(s.device, s.download);
+    return true;
+  }
   return SDL_SubmitGPUCommandBuffer(cmd) || fail("submit GPU preview");
 }
 
