@@ -31,7 +31,7 @@ auto usage() -> int {
   std::fputs(
       "usage: snes2dhd-gpu-snap --profile <path> [--load-state <path>] [--frames N]\n"
       "                         [--input MASK:FRAMES,...] [--stock <out.ppm>] [--hd <out.ppm>]\n"
-      "                         [--dump-tiles <0..3>] [--save-state <path>] [--size WxH] <rom>\n",
+      "                         [--dump-tiles <0..3>] [--dump-oam] [--save-state <path>] [--size WxH] <rom>\n",
       stderr);
   return 2;
 }
@@ -111,6 +111,7 @@ auto dump_bg_tiles(const snes2dhd::HdFrame& hf, int layer) -> void {
 int main(int argc, char** argv) {
   std::string profile_path, load_state_path, save_state_path, stock_out, hd_out, input_script;
   int run_frames = 3, dump_tiles_layer = -1, out_w = 1024, out_h = 768;
+  bool dump_oam = false;
 
   int arg = 1;
   while(arg < argc && argv[arg][0] == '-') {
@@ -154,6 +155,8 @@ int main(int argc, char** argv) {
       if(!v) return usage();
       dump_tiles_layer = std::atoi(v);
       if(dump_tiles_layer < 0 || dump_tiles_layer > 3) return usage();
+    } else if(opt == "--dump-oam") {
+      dump_oam = true;
     } else if(opt == "--size") {
       const char* v = need_val();
       if(!v || std::sscanf(v, "%dx%d", &out_w, &out_h) != 2 || out_w < 16 || out_h < 16) return usage();
@@ -247,6 +250,26 @@ int main(int argc, char** argv) {
   }
   std::putchar('\n');
   if(dump_tiles_layer >= 0) dump_bg_tiles(hf, dump_tiles_layer);
+  if(dump_oam && hf.sprites.size() == static_cast<std::size_t>(hf.width) * hf.height) {
+    struct Box { int l = 9999, t = 9999, r = 0, b = 0; };
+    std::array<Box, 128> boxes{};
+    for(int y = 0; y < hf.height; ++y) {
+      for(int x = 0; x < hf.width; ++x) {
+        const unsigned tag = hf.sprites[static_cast<std::size_t>(y) * hf.width + x] >> 24;
+        if(tag == 0 || tag > 128) continue;
+        auto& bx = boxes[tag - 1];
+        bx.l = std::min(bx.l, x); bx.t = std::min(bx.t, y);
+        bx.r = std::max(bx.r, x + 1); bx.b = std::max(bx.b, y + 1);
+      }
+    }
+    for(std::size_t i = 0; i < boxes.size(); ++i) {
+      if(boxes[i].l < boxes[i].r) {
+        std::printf("OAM tag=%zu x=[%d..%d](w=%d) y=[%d..%d](h=%d)\n",
+            i + 1, boxes[i].l, boxes[i].r, boxes[i].r - boxes[i].l,
+            boxes[i].t, boxes[i].b, boxes[i].b - boxes[i].t);
+      }
+    }
+  }
 
   if(!stock_out.empty() || !hd_out.empty()) {
     if(!SDL_Init(SDL_INIT_VIDEO)) {

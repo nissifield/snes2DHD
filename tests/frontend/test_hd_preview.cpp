@@ -464,6 +464,60 @@ int check_bg_tile_extrusion() {
   return 0;
 }
 
+int check_adjacent_character_clustering() {
+  using namespace snes2dhd;
+  constexpr unsigned w = 128, h = 128;
+  FrameState state;
+  state.width = w;
+  state.height = h;
+  state.reg_writes = {{0, 0x05, 0}, {0, 0x2c, 0x11}};
+
+  HdFrame frame;
+  frame.valid = true;
+  frame.width = w;
+  frame.height = h;
+  frame.backdrop.resize(w * h, 0xff000000u);
+  frame.backgrounds[0].resize(w * h, 0xff223322u);
+  frame.sprites.resize(w * h, 0u);
+  frame.priorities = {1, 0, 0, 0, 2};
+
+  auto fill_sprite = [&](unsigned tag, unsigned x0, unsigned y0, unsigned x1, unsigned y1) {
+    for(unsigned y = y0; y < y1; ++y)
+      for(unsigned x = x0; x < x1; ++x)
+        frame.sprites[y * w + x] = (tag << 24) | 0x00ffaa44u;
+  };
+  // Character A (player): x=[40..56], y=[60..91] (head + legs)
+  fill_sprite(1, 40, 60, 56, 76);
+  fill_sprite(2, 40, 76, 56, 91);
+  // Character B (adjacent NPC touching/overlapping horizontally by 3px at higher foot Y): x=[53..68], y=[52..83]
+  fill_sprite(3, 53, 52, 68, 68);
+  fill_sprite(4, 53, 68, 68, 83);
+
+  profile::Profile profile;
+  auto& rule = profile.scenes.emplace_back();
+  rule.layers = {{0, profile::RenderMode::Flat, 0.04f, 26.0f, false, true}};
+  const auto preview = detail::make_hd_preview(frame, scene::build_scene(state, profile), 4.0f / 3.0f);
+
+  std::size_t shadow_count = 0;
+  for(const auto& d : preview.draws) {
+    if(d.shadow) ++shadow_count;
+  }
+  const auto* a_head = sprite_draw(preview, 1);
+  const auto* a_legs = sprite_draw(preview, 2);
+  const auto* b_head = sprite_draw(preview, 3);
+  const auto* b_legs = sprite_draw(preview, 4);
+  if(!a_head || !a_legs || !b_head || !b_legs)
+    return fail("expected all four sprite pieces for adjacent characters");
+  if(shadow_count != 2u)
+    return fail("two adjacent characters must emit exactly 2 contact shadows, not merge into 1");
+  if(a_head->vertices[0].z != a_legs->vertices[0].z || b_head->vertices[0].z != b_legs->vertices[0].z)
+    return fail("each character's own head and legs must share one vertical depth plane");
+  if(a_legs->vertices[0].z == b_legs->vertices[0].z)
+    return fail("adjacent characters at different foot Y must not merge onto the same depth plane");
+  std::puts("hd_preview: adjacent_character_clustering=ok");
+  return 0;
+}
+
 }  // namespace
 
 int main() {
@@ -475,6 +529,7 @@ int main() {
   if(check_color_math()) return 1;
   if(check_voxel_sprites()) return 1;
   if(check_bg_tile_extrusion()) return 1;
+  if(check_adjacent_character_clustering()) return 1;
   constexpr unsigned size = 32;
   FrameState state;
   state.width = state.height = size;

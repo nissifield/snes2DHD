@@ -390,8 +390,9 @@ HdPreview make_hd_preview(const HdFrame& frame, const scene::Scene& scene, float
     }
   }
 
-  // Group adjacent/overlapping non-voxel OAM pieces into unified character clusters so multi-OAM
-  // characters (head + torso + legs) share one ground-contact plane and one soft floor shadow.
+  // Group tightly touching non-voxel OAM pieces of the same character into unified clusters so
+  // multi-OAM characters (head + torso + legs) share one ground-contact plane and one soft shadow,
+  // without ever merging two distinct nearby characters when the player walks next to an NPC.
   std::vector<int> cluster_root(surfaces.size(), -1);
   std::vector<Bounds> cluster_bounds(surfaces.size());
   std::vector<bool> cluster_shadow_emitted(surfaces.size(), false);
@@ -402,31 +403,51 @@ HdPreview make_hd_preview(const HdFrame& frame, const scene::Scene& scene, float
       return parent[x] == x ? x : (parent[x] = self(self, parent[x]));
     };
     auto can_merge = [&](const Bounds& a, const Bounds& b) -> bool {
-      const bool x_near = a.left <= b.right + 1 && b.left <= a.right + 1;
-      const bool y_near = a.top <= b.bottom + 1 && b.top <= a.bottom + 1;
-      if(!x_near || !y_near) return false;
+      const bool x_touch = a.left <= b.right && b.left <= a.right;
+      const bool y_touch = a.top <= b.bottom && b.top <= a.bottom;
+      if(!x_touch || !y_touch) return false;
       const int u_w = std::max(a.right, b.right) - std::min(a.left, b.left);
       const int u_h = std::max(a.bottom, b.bottom) - std::min(a.top, b.top);
-      return u_w <= 48 && u_h <= 48;
+      return u_w <= 23 && u_h <= 34;
     };
     for(std::size_t a = 0; a < surfaces.size(); ++a) {
       if(surfaces[a].tag == 0 || surfaces[a].voxel) continue;
       cluster_bounds[a] = surfaces[a].bounds;
     }
+    struct MergeCandidate {
+      int score;
+      std::size_t a;
+      std::size_t b;
+    };
+    std::vector<MergeCandidate> candidates;
     for(std::size_t a = 0; a < surfaces.size(); ++a) {
       if(surfaces[a].tag == 0 || surfaces[a].voxel) continue;
+      const auto& ba = surfaces[a].bounds;
+      const int cxa = ba.left + ba.right;
       for(std::size_t b = a + 1; b < surfaces.size(); ++b) {
         if(surfaces[b].tag == 0 || surfaces[b].voxel) continue;
         if(surfaces[a].depth != surfaces[b].depth || surfaces[a].blend != surfaces[b].blend) continue;
-        const int ra = find_root(find_root, static_cast<int>(a));
-        const int rb = find_root(find_root, static_cast<int>(b));
-        if(ra != rb && can_merge(cluster_bounds[ra], cluster_bounds[rb])) {
-          parent[rb] = ra;
-          cluster_bounds[ra].left = std::min(cluster_bounds[ra].left, cluster_bounds[rb].left);
-          cluster_bounds[ra].top = std::min(cluster_bounds[ra].top, cluster_bounds[rb].top);
-          cluster_bounds[ra].right = std::max(cluster_bounds[ra].right, cluster_bounds[rb].right);
-          cluster_bounds[ra].bottom = std::max(cluster_bounds[ra].bottom, cluster_bounds[rb].bottom);
-        }
+        const auto& bb = surfaces[b].bounds;
+        if(!can_merge(ba, bb)) continue;
+        const int cxb = bb.left + bb.right;
+        const int u_w = std::max(ba.right, bb.right) - std::min(ba.left, bb.left);
+        const int u_h = std::max(ba.bottom, bb.bottom) - std::min(ba.top, bb.top);
+        const int tag_gap = std::abs(static_cast<int>(surfaces[a].tag) - static_cast<int>(surfaces[b].tag));
+        const int score = std::abs(cxa - cxb) * 4 + u_w * 2 + u_h + std::min(tag_gap, 16);
+        candidates.push_back({score, a, b});
+      }
+    }
+    std::sort(candidates.begin(), candidates.end(),
+        [](const MergeCandidate& lhs, const MergeCandidate& rhs) { return lhs.score < rhs.score; });
+    for(const auto& c : candidates) {
+      const int ra = find_root(find_root, static_cast<int>(c.a));
+      const int rb = find_root(find_root, static_cast<int>(c.b));
+      if(ra != rb && can_merge(cluster_bounds[ra], cluster_bounds[rb])) {
+        parent[rb] = ra;
+        cluster_bounds[ra].left = std::min(cluster_bounds[ra].left, cluster_bounds[rb].left);
+        cluster_bounds[ra].top = std::min(cluster_bounds[ra].top, cluster_bounds[rb].top);
+        cluster_bounds[ra].right = std::max(cluster_bounds[ra].right, cluster_bounds[rb].right);
+        cluster_bounds[ra].bottom = std::max(cluster_bounds[ra].bottom, cluster_bounds[rb].bottom);
       }
     }
     for(std::size_t a = 0; a < surfaces.size(); ++a) {
