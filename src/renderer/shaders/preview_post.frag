@@ -29,30 +29,34 @@ void main() {
     vec2 texel_size = 1.0 / vec2(textureSize(scene_color, 0));
 
     // 20-tap Golden-Angle Vogel Disk Macro Bokeh Tilt-Shift Depth of Field.
+    // Sprites (encoded with negative scene_depth) stay razor-sharp everywhere on screen.
     if (effects.y > 0.0 || effects.z > 0.0) {
-        float depth = texture(scene_depth, texcoord).r;
-        float focus = texture(scene_depth, vec2(0.5, 0.54)).r;
-        float depth_error = (depth > 0.0 && focus > 0.0) ? abs(depth - focus) : 0.0;
-        float tilt_band = smoothstep(0.16, 0.50, abs(texcoord.y - 0.53));
-        float coc = clamp(effects.y * depth_error * 0.85 + effects.z * tilt_band * 1.25, 0.0, 1.0);
+        float raw_depth = texture(scene_depth, texcoord).r;
+        float focus = abs(texture(scene_depth, vec2(0.5, 0.50)).r);
+        if (raw_depth >= 0.0) {
+            float depth_error = (raw_depth > 0.0 && focus > 0.0) ? abs(raw_depth - focus) : 0.0;
+            float tilt_band = smoothstep(0.27, 0.52, abs(texcoord.y - 0.49));
+            float coc = clamp(effects.y * depth_error * 0.55 + effects.z * tilt_band * 1.05, 0.0, 1.0);
 
-        if (coc > 0.015) {
-            float max_radius = 12.5 * coc;
-            vec3 acc = rgb;
-            float w_sum = 1.0;
-            const float golden = 2.39996323;
-            for (int i = 1; i <= 20; ++i) {
-                float fi = float(i);
-                float r = sqrt(fi / 20.0) * max_radius;
-                float a = fi * golden;
-                vec2 offset = vec2(cos(a), sin(a)) * r * texel_size;
-                vec3 s = texture(scene_color, clamp(texcoord + offset, vec2(0.001), vec2(0.999))).rgb;
-                float luma = dot(s, vec3(0.2126, 0.7152, 0.0722));
-                float w = 1.0 + 1.8 * luma * luma;
-                acc += s * w;
-                w_sum += w;
+            if (coc > 0.015) {
+                float max_radius = 7.0 * coc;
+                vec3 acc = rgb;
+                float w_sum = 1.0;
+                const float golden = 2.39996323;
+                for (int i = 1; i <= 20; ++i) {
+                    float fi = float(i);
+                    float r = sqrt(fi / 20.0) * max_radius;
+                    float a = fi * golden;
+                    vec2 sample_uv = clamp(texcoord + vec2(cos(a), sin(a)) * r * texel_size, vec2(0.001), vec2(0.999));
+                    if (texture(scene_depth, sample_uv).r < 0.0) continue;
+                    vec3 s = texture(scene_color, sample_uv).rgb;
+                    float luma = dot(s, vec3(0.2126, 0.7152, 0.0722));
+                    float w = 1.0 + 1.5 * luma * luma;
+                    acc += s * w;
+                    w_sum += w;
+                }
+                rgb = mix(rgb, acc / w_sum, smoothstep(0.015, 0.24, coc));
             }
-            rgb = mix(rgb, acc / w_sum, smoothstep(0.015, 0.22, coc));
         }
     }
 

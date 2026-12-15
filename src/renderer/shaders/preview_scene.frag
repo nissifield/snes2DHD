@@ -125,5 +125,6 @@ void main() {
     lit += albedo * is_emitter * 0.85;
 
     color = vec4(lit, texel.a);
-    depth = view_depth;
+    // Negative depth tags sprites (Ark, NPCs, floating sign/banner text) so DoF keeps them razor-sharp.
+    depth = is_sprite ? -view_depth : view_depth;
 }
