@@ -2,143 +2,861 @@
   "schema_version": 1,
   "game_id": "terranigma-eu",
   "rom_sha256": [
-    "4a7d02eb8fd61af7f67ed1509d4a7b30d91f59b417d24aac5cad033494703a38"
+    "4a7d02eb8fd61af7f67ed1509d4a7b30d91f59b417d24aac5cad033494703a38",
+    "02d8cead69abc48242a64888627a4cc8fc63807764e26db85d0fa40217521ed9"
   ],
   "presets": {
     "biome_underworld_village": {
-      "camera": { "fov_deg": 36, "pitch_deg": 16, "distance": 3.1 },
-      "light": { "ambient": 0.64, "dir_x": -0.35, "dir_y": -0.75, "dir_z": -0.55, "bloom": 0.28, "dof": 0.26 },
+      "camera": {
+        "fov_deg": 46,
+        "pitch_deg": 10,
+        "distance": 1.88
+      },
+      "light": {
+        "ambient": 0.62,
+        "dir_x": -0.35,
+        "dir_y": -0.75,
+        "dir_z": -0.55,
+        "bloom": 0.62,
+        "dof": 0.42
+      },
       "allow_color_math": true,
       "layers": [
-        { "layer": 0, "mode": "flat", "depth": 0, "tilt_deg": 16, "shadow_receiver": true },
-        { "layer": 1, "mode": "flat", "depth": -0.05, "tilt_deg": 16 },
-        { "layer": 2, "mode": "stock2d", "overlay": true }
+        {
+          "layer": 0,
+          "mode": "flat",
+          "depth": 0.02,
+          "tilt_deg": 34,
+          "shadow_receiver": true
+        },
+        {
+          "layer": 1,
+          "mode": "flat",
+          "depth": 0.04,
+          "tilt_deg": 34,
+          "shadow_receiver": true
+        },
+        {
+          "layer": 2,
+          "mode": "stock2d",
+          "overlay": true
+        }
       ]
     },
     "biome_underworld_tower": {
-      "camera": { "fov_deg": 35, "pitch_deg": 15, "distance": 3.2 },
-      "light": { "ambient": 0.58, "dir_x": -0.3, "dir_y": -0.78, "dir_z": -0.54, "bloom": 0.3, "dof": 0.24 },
+      "camera": {
+        "fov_deg": 46,
+        "pitch_deg": 10,
+        "distance": 1.88
+      },
+      "light": {
+        "ambient": 0.56,
+        "dir_x": -0.3,
+        "dir_y": -0.78,
+        "dir_z": -0.54,
+        "bloom": 0.68,
+        "dof": 0.38
+      },
       "allow_color_math": true,
       "layers": [
-        { "layer": 0, "mode": "flat", "depth": 0, "tilt_deg": 15, "shadow_receiver": true },
-        { "layer": 1, "mode": "flat", "depth": -0.06, "tilt_deg": 15 },
-        { "layer": 2, "mode": "stock2d", "overlay": true }
+        {
+          "layer": 0,
+          "mode": "flat",
+          "depth": 0.02,
+          "tilt_deg": 34,
+          "shadow_receiver": true
+        },
+        {
+          "layer": 1,
+          "mode": "flat",
+          "depth": 0.04,
+          "tilt_deg": 34,
+          "shadow_receiver": true
+        },
+        {
+          "layer": 2,
+          "mode": "stock2d",
+          "overlay": true
+        }
       ]
     },
     "biome_mode7_overworld": {
-      "camera": { "fov_deg": 45, "pitch_deg": 25, "distance": 2.5 },
-      "light": { "ambient": 0.76, "dir_x": -0.25, "dir_y": -0.85, "dir_z": -0.45, "bloom": 0.22, "dof": 0.24 },
+      "camera": {
+        "fov_deg": 45,
+        "pitch_deg": 25,
+        "distance": 2.5
+      },
+      "light": {
+        "ambient": 0.76,
+        "dir_x": -0.25,
+        "dir_y": -0.85,
+        "dir_z": -0.45,
+        "bloom": 0.45,
+        "dof": 0.34
+      },
       "mode7_hdma_override": true,
       "allow_color_math": false,
       "layers": [
-        { "layer": 0, "mode": "flat", "depth": 0, "tilt_deg": 28, "shadow_receiver": true },
-        { "layer": 1, "mode": "flat", "depth": 0.8, "tilt_deg": 0, "shadow_receiver": false }
+        {
+          "layer": 0,
+          "mode": "flat",
+          "depth": 0,
+          "tilt_deg": 28,
+          "shadow_receiver": true
+        },
+        {
+          "layer": 1,
+          "mode": "flat",
+          "depth": 0.8,
+          "tilt_deg": 0,
+          "shadow_receiver": false
+        }
       ]
     },
     "biome_lush_forest": {
-      "camera": { "fov_deg": 36, "pitch_deg": 16, "distance": 3.1 },
-      "light": { "ambient": 0.66, "dir_x": -0.38, "dir_y": -0.74, "dir_z": -0.55, "bloom": 0.26, "dof": 0.3 },
+      "camera": {
+        "fov_deg": 46,
+        "pitch_deg": 10,
+        "distance": 1.88
+      },
+      "light": {
+        "ambient": 0.66,
+        "dir_x": -0.38,
+        "dir_y": -0.74,
+        "dir_z": -0.55,
+        "bloom": 0.55,
+        "dof": 0.44
+      },
       "allow_color_math": true,
       "layers": [
-        { "layer": 0, "mode": "flat", "depth": 0, "tilt_deg": 16, "shadow_receiver": true },
-        { "layer": 1, "mode": "flat", "depth": -0.05, "tilt_deg": 16 },
-        { "layer": 2, "mode": "flat", "depth": -0.18, "tilt_deg": 16, "shadow_receiver": false }
+        {
+          "layer": 0,
+          "mode": "flat",
+          "depth": 0.02,
+          "tilt_deg": 34,
+          "shadow_receiver": true
+        },
+        {
+          "layer": 1,
+          "mode": "flat",
+          "depth": 0.04,
+          "tilt_deg": 34,
+          "shadow_receiver": true
+        },
+        {
+          "layer": 2,
+          "mode": "flat",
+          "depth": -0.18,
+          "tilt_deg": 34,
+          "shadow_receiver": false
+        }
       ]
     },
     "biome_desert_ruins": {
-      "camera": { "fov_deg": 36, "pitch_deg": 16, "distance": 3.1 },
-      "light": { "ambient": 0.78, "dir_x": -0.42, "dir_y": -0.76, "dir_z": -0.49, "bloom": 0.24, "dof": 0.26 },
+      "camera": {
+        "fov_deg": 46,
+        "pitch_deg": 10,
+        "distance": 1.88
+      },
+      "light": {
+        "ambient": 0.74,
+        "dir_x": -0.42,
+        "dir_y": -0.76,
+        "dir_z": -0.49,
+        "bloom": 0.52,
+        "dof": 0.4
+      },
       "allow_color_math": true,
       "layers": [
-        { "layer": 0, "mode": "flat", "depth": 0, "tilt_deg": 16, "shadow_receiver": true },
-        { "layer": 1, "mode": "flat", "depth": -0.05, "tilt_deg": 16 },
-        { "layer": 2, "mode": "stock2d", "overlay": true }
+        {
+          "layer": 0,
+          "mode": "flat",
+          "depth": 0.02,
+          "tilt_deg": 34,
+          "shadow_receiver": true
+        },
+        {
+          "layer": 1,
+          "mode": "flat",
+          "depth": 0.04,
+          "tilt_deg": 34,
+          "shadow_receiver": true
+        },
+        {
+          "layer": 2,
+          "mode": "stock2d",
+          "overlay": true
+        }
       ]
     },
     "biome_snow_mountain": {
-      "camera": { "fov_deg": 37, "pitch_deg": 17, "distance": 3.0 },
-      "light": { "ambient": 0.76, "dir_x": -0.28, "dir_y": -0.82, "dir_z": -0.5, "bloom": 0.2, "dof": 0.28 },
+      "camera": {
+        "fov_deg": 46,
+        "pitch_deg": 10,
+        "distance": 1.88
+      },
+      "light": {
+        "ambient": 0.74,
+        "dir_x": -0.28,
+        "dir_y": -0.82,
+        "dir_z": -0.5,
+        "bloom": 0.36,
+        "dof": 0.42
+      },
       "allow_color_math": false,
       "layers": [
-        { "layer": 0, "mode": "flat", "depth": 0, "tilt_deg": 17, "shadow_receiver": true },
-        { "layer": 1, "mode": "flat", "depth": -0.06, "tilt_deg": 17 },
-        { "layer": 2, "mode": "stock2d", "overlay": true }
+        {
+          "layer": 0,
+          "mode": "flat",
+          "depth": 0.02,
+          "tilt_deg": 34,
+          "shadow_receiver": true
+        },
+        {
+          "layer": 1,
+          "mode": "flat",
+          "depth": 0.04,
+          "tilt_deg": 34,
+          "shadow_receiver": true
+        },
+        {
+          "layer": 2,
+          "mode": "stock2d",
+          "overlay": true
+        }
       ]
     },
     "biome_town_city": {
-      "camera": { "fov_deg": 35, "pitch_deg": 15, "distance": 3.2 },
-      "light": { "ambient": 0.76, "dir_x": -0.32, "dir_y": -0.8, "dir_z": -0.5, "bloom": 0.18, "dof": 0.22 },
+      "camera": {
+        "fov_deg": 46,
+        "pitch_deg": 10,
+        "distance": 1.88
+      },
+      "light": {
+        "ambient": 0.74,
+        "dir_x": -0.32,
+        "dir_y": -0.8,
+        "dir_z": -0.5,
+        "bloom": 0.44,
+        "dof": 0.38
+      },
       "allow_color_math": false,
       "layers": [
-        { "layer": 0, "mode": "flat", "depth": 0, "tilt_deg": 15, "shadow_receiver": true },
-        { "layer": 1, "mode": "flat", "depth": -0.05, "tilt_deg": 15 },
-        { "layer": 2, "mode": "stock2d", "overlay": true }
+        {
+          "layer": 0,
+          "mode": "flat",
+          "depth": 0.02,
+          "tilt_deg": 34,
+          "shadow_receiver": true
+        },
+        {
+          "layer": 1,
+          "mode": "flat",
+          "depth": 0.04,
+          "tilt_deg": 34,
+          "shadow_receiver": true
+        },
+        {
+          "layer": 2,
+          "mode": "stock2d",
+          "overlay": true
+        }
       ]
     },
     "biome_castle_mansion": {
-      "camera": { "fov_deg": 34, "pitch_deg": 14, "distance": 3.3 },
-      "light": { "ambient": 0.56, "dir_x": -0.35, "dir_y": -0.72, "dir_z": -0.6, "bloom": 0.26, "dof": 0.22 },
+      "camera": {
+        "fov_deg": 44,
+        "pitch_deg": 10,
+        "distance": 2.02
+      },
+      "light": {
+        "ambient": 0.56,
+        "dir_x": -0.35,
+        "dir_y": -0.72,
+        "dir_z": -0.6,
+        "bloom": 0.56,
+        "dof": 0.36
+      },
       "allow_color_math": true,
       "layers": [
-        { "layer": 0, "mode": "flat", "depth": 0, "tilt_deg": 14, "shadow_receiver": true },
-        { "layer": 1, "mode": "flat", "depth": -0.06, "tilt_deg": 14 },
-        { "layer": 2, "mode": "stock2d", "overlay": true }
+        {
+          "layer": 0,
+          "mode": "flat",
+          "depth": 0.02,
+          "tilt_deg": 32,
+          "shadow_receiver": true
+        },
+        {
+          "layer": 1,
+          "mode": "flat",
+          "depth": 0.04,
+          "tilt_deg": 32,
+          "shadow_receiver": true
+        },
+        {
+          "layer": 2,
+          "mode": "stock2d",
+          "overlay": true
+        }
       ]
     },
     "biome_scifi_lab": {
-      "camera": { "fov_deg": 35, "pitch_deg": 15, "distance": 3.2 },
-      "light": { "ambient": 0.62, "dir_x": 0, "dir_y": -0.85, "dir_z": -0.52, "bloom": 0.32, "dof": 0.22 },
+      "camera": {
+        "fov_deg": 44,
+        "pitch_deg": 10,
+        "distance": 2.02
+      },
+      "light": {
+        "ambient": 0.6,
+        "dir_x": 0,
+        "dir_y": -0.85,
+        "dir_z": -0.52,
+        "bloom": 0.65,
+        "dof": 0.36
+      },
       "allow_color_math": true,
       "layers": [
-        { "layer": 0, "mode": "flat", "depth": 0, "tilt_deg": 15, "shadow_receiver": true },
-        { "layer": 1, "mode": "flat", "depth": -0.06, "tilt_deg": 15 },
-        { "layer": 2, "mode": "stock2d", "overlay": true }
+        {
+          "layer": 0,
+          "mode": "flat",
+          "depth": 0.02,
+          "tilt_deg": 32,
+          "shadow_receiver": true
+        },
+        {
+          "layer": 1,
+          "mode": "flat",
+          "depth": 0.04,
+          "tilt_deg": 32,
+          "shadow_receiver": true
+        },
+        {
+          "layer": 2,
+          "mode": "stock2d",
+          "overlay": true
+        }
       ]
     },
     "biome_boss_arena": {
-      "camera": { "fov_deg": 34, "pitch_deg": 14, "distance": 3.3 },
-      "light": { "ambient": 0.6, "dir_x": -0.25, "dir_y": -0.8, "dir_z": -0.54, "bloom": 0.3, "dof": 0.18 },
+      "camera": {
+        "fov_deg": 44,
+        "pitch_deg": 10,
+        "distance": 2.02
+      },
+      "light": {
+        "ambient": 0.58,
+        "dir_x": -0.25,
+        "dir_y": -0.8,
+        "dir_z": -0.54,
+        "bloom": 0.62,
+        "dof": 0.3
+      },
       "allow_color_math": true,
       "layers": [
-        { "layer": 0, "mode": "flat", "depth": 0, "tilt_deg": 14, "shadow_receiver": true },
-        { "layer": 1, "mode": "flat", "depth": 0.2, "tilt_deg": 8, "shadow_receiver": false },
-        { "layer": 2, "mode": "stock2d", "overlay": true }
+        {
+          "layer": 0,
+          "mode": "flat",
+          "depth": 0.02,
+          "tilt_deg": 32,
+          "shadow_receiver": true
+        },
+        {
+          "layer": 1,
+          "mode": "flat",
+          "depth": 0.2,
+          "tilt_deg": 12,
+          "shadow_receiver": false
+        },
+        {
+          "layer": 2,
+          "mode": "stock2d",
+          "overlay": true
+        }
       ]
     },
     "biome_interior_house": {
-      "camera": { "fov_deg": 32, "pitch_deg": 12, "distance": 3.5 },
-      "light": { "ambient": 0.64, "dir_x": -0.25, "dir_y": -0.82, "dir_z": -0.51, "bloom": 0.18, "dof": 0.16 },
+      "camera": {
+        "fov_deg": 42,
+        "pitch_deg": 8,
+        "distance": 2.3
+      },
+      "light": {
+        "ambient": 0.48,
+        "dir_x": -0.32,
+        "dir_y": -0.78,
+        "dir_z": -0.54,
+        "bloom": 0.66,
+        "dof": 0.48
+      },
       "allow_color_math": true,
       "layers": [
-        { "layer": 0, "mode": "flat", "depth": 0, "tilt_deg": 12, "shadow_receiver": true },
-        { "layer": 1, "mode": "flat", "depth": -0.04, "tilt_deg": 12 },
-        { "layer": 2, "mode": "stock2d", "overlay": true }
+        {
+          "layer": 0,
+          "mode": "flat",
+          "depth": 0.02,
+          "tilt_deg": 26,
+          "shadow_receiver": false
+        },
+        {
+          "layer": 1,
+          "mode": "flat",
+          "depth": 0.04,
+          "tilt_deg": 26,
+          "shadow_receiver": true
+        },
+        {
+          "layer": 2,
+          "mode": "stock2d",
+          "overlay": true
+        }
+      ],
+      "tiles": [
+        {
+          "tile_hash": "110a170bc330a4e0ad6f39d8609eda39dcf6aee8a0405c52df2e02ff586e5aec",
+          "mode": "voxel",
+          "extrusion_depth": 0.13
+        },
+        {
+          "tile_hash": "41a88c50d411a5e6e6303c0047a0e20cfc9dd262e55d282542111ca2cb658ae9",
+          "mode": "voxel",
+          "extrusion_depth": 0.13
+        },
+        {
+          "tile_hash": "4eb77cb49222231813ab64d1422ff150a9a357899f533a96ced2e07ef18bc985",
+          "mode": "voxel",
+          "extrusion_depth": 0.13
+        },
+        {
+          "tile_hash": "0c781c63f8deb4c673a2acfebf12b9659dbdcfd3c8f1867004fc5562eebc42cb",
+          "mode": "voxel",
+          "extrusion_depth": 0.13
+        },
+        {
+          "tile_hash": "cdbd035824ee96a496b6497e92f614c599a52999e2e2a30cf2fa51250ed9cb92",
+          "mode": "voxel",
+          "extrusion_depth": 0.13
+        },
+        {
+          "tile_hash": "6c875d406285bca4e976d0689cabdf8c14f4a408da1dc0cbccd4da2a9837e94a",
+          "mode": "voxel",
+          "extrusion_depth": 0.13
+        },
+        {
+          "tile_hash": "29101dc27566713eb0b131762ee5d5d0c25bf59a62d4e8aa59d45da832746f53",
+          "mode": "voxel",
+          "extrusion_depth": 0.13
+        },
+        {
+          "tile_hash": "4340bed0d962d77184ee81a78620ff6a280ab0723a618dc470979c4b8a46ae9d",
+          "mode": "voxel",
+          "extrusion_depth": 0.13
+        },
+        {
+          "tile_hash": "b487f339cb6728586ca897d63483e388b8210f147c420e6970704655b458d820",
+          "mode": "voxel",
+          "extrusion_depth": 0.105
+        },
+        {
+          "tile_hash": "092cf31772e28ddf5c2321a3d6364b741a22a41fc37ac4ccb2d3bdf9c23a22e1",
+          "mode": "voxel",
+          "extrusion_depth": 0.105
+        },
+        {
+          "tile_hash": "918bef28974412934c80c6e14bdc0cf10b6c771afb9bdf694b980ba0cc83f3e4",
+          "mode": "voxel",
+          "extrusion_depth": 0.105
+        },
+        {
+          "tile_hash": "116dbf015b88229d9a45477c000faedb21c2570e980e37a39bede2994837eae9",
+          "mode": "voxel",
+          "extrusion_depth": 0.105
+        },
+        {
+          "tile_hash": "749fa032a4019761e3edfaf0105358a571fb223d9436e2bc6ae425683995e336",
+          "mode": "voxel",
+          "extrusion_depth": 0.105
+        },
+        {
+          "tile_hash": "dc44fc3ba70d4792e5e55d36633211b8a2d44ffcc62533498465a4392a8bd95b",
+          "mode": "voxel",
+          "extrusion_depth": 0.105
+        },
+        {
+          "tile_hash": "5594a4f9184c8ed837bb504b3bc889b38976121cd62ea75ffd43cca5ef2cbe69",
+          "mode": "voxel",
+          "extrusion_depth": 0.105
+        },
+        {
+          "tile_hash": "4f4b8c93e60c56f18e4b92d8b8e7b759ebf8cb476f67d48958fa510bdd5e3ecb",
+          "mode": "voxel",
+          "extrusion_depth": 0.105
+        },
+        {
+          "tile_hash": "defa4be020054877bd4b89de0744e61ff66046b9f59d7ef3147393c72ecfacb4",
+          "mode": "voxel",
+          "extrusion_depth": 0.105
+        },
+        {
+          "tile_hash": "b7d1d2fb8a7bee6b7f63600ddf2adc563e5ffb616e81a9ec718d4c8a4ec154d1",
+          "mode": "voxel",
+          "extrusion_depth": 0.105
+        },
+        {
+          "tile_hash": "0eb60490ee433ce53b01bab58ff065f592e985b8ce508c5750ea5157d5058e07",
+          "mode": "voxel",
+          "extrusion_depth": 0.105
+        },
+        {
+          "tile_hash": "51058d6f8ce8e1e3bd1dfe1fb77a30b6ff73274be63022e299a6543962259120",
+          "mode": "voxel",
+          "extrusion_depth": 0.105
+        },
+        {
+          "tile_hash": "d2dbc27690b77733879d82ba57509aba4230a573ceef68d8ab867bcc6972acb5",
+          "mode": "voxel",
+          "extrusion_depth": 0.105
+        },
+        {
+          "tile_hash": "65d1a32d75d50dc298de740098b69aa0ed9ab604f7cd7ea109554e0d5e5c35f1",
+          "mode": "voxel",
+          "extrusion_depth": 0.105
+        },
+        {
+          "tile_hash": "1da52a477110875d60c3ff815d9946f9fa509f210076d575a14a5c43192b22a0",
+          "mode": "voxel",
+          "extrusion_depth": 0.105
+        },
+        {
+          "tile_hash": "1f6f1d8b1e8cc4c792fb6c6188b0b499ecd79aa1eff76ef83693405e8bb876b7",
+          "mode": "voxel",
+          "extrusion_depth": 0.105
+        },
+        {
+          "tile_hash": "79e6436ac1cd28c46ae5e5aa13c7f0849cb804e58fef6b4feffa968a227e40df",
+          "mode": "voxel",
+          "extrusion_depth": 0.105
+        },
+        {
+          "tile_hash": "32065fa7ea875dd6dd40772967acc210be60d36fffd9298485d1e806591b3267",
+          "mode": "voxel",
+          "extrusion_depth": 0.105
+        },
+        {
+          "tile_hash": "16c926ffe4eb8c4125d15cbe13db1376f4b3b9821d0ff613f5f3764f9a79ac26",
+          "mode": "voxel",
+          "extrusion_depth": 0.105
+        },
+        {
+          "tile_hash": "6e1c3f6be8d3c711036b61adbc5b33229854c3410d857e3bf174b53b6f151541",
+          "mode": "voxel",
+          "extrusion_depth": 0.105
+        },
+        {
+          "tile_hash": "299e257f2f7374803e8f5c57371da86c9edfb1c100bd0598798919918c94581f",
+          "mode": "voxel",
+          "extrusion_depth": 0.105
+        },
+        {
+          "tile_hash": "b66e38c47c5d6c6edc1e94b88131d90ecdfbffc3823c964cd2c7efbb0b8e5c2e",
+          "mode": "voxel",
+          "extrusion_depth": 0.105
+        },
+        {
+          "tile_hash": "da957a23335820294c70fc6cb31bdebd09a73bbe83701d505a4b230dcfa86deb",
+          "mode": "voxel",
+          "extrusion_depth": 0.105
+        },
+        {
+          "tile_hash": "d0ecf15895935e9ce9114f8be4fc5ba9c0192dbeeb57fb18dca02b3b70341eb2",
+          "mode": "voxel",
+          "extrusion_depth": 0.105
+        },
+        {
+          "tile_hash": "c292d89ad8e74cc8129c8935cb3e4b3d7d2804b6c3c39f305b7084178c12dbaf",
+          "mode": "voxel",
+          "extrusion_depth": 0.105
+        },
+        {
+          "tile_hash": "7caf823a4f1f279305e1003b4724c5c07d53db40c296d726f4a6f12e4e28c6e4",
+          "mode": "voxel",
+          "extrusion_depth": 0.105
+        },
+        {
+          "tile_hash": "6aefae8123ada24fc9b554f2e36973ce3231dbdbb5ec8d6efe87ff2594e5ae84",
+          "mode": "voxel",
+          "extrusion_depth": 0.105
+        },
+        {
+          "tile_hash": "75fb789be9f4d631875feb36e87bd32554d3bc6382bc3ff33ab392e947d0bc92",
+          "mode": "voxel",
+          "extrusion_depth": 0.105
+        },
+        {
+          "tile_hash": "5d702c88d0d057c6ed0a2a120a1567cc3ce9a923d77a7add853a37bc86fe528a",
+          "mode": "voxel",
+          "extrusion_depth": 0.105
+        },
+        {
+          "tile_hash": "e7cf2ff1fbe9fda6866b420c815d2c2ea2f58a1624b6d4025899a20e4ace2daa",
+          "mode": "voxel",
+          "extrusion_depth": 0.105
+        },
+        {
+          "tile_hash": "0ec4d319d25033a7c2d65bf6cfb4998cb4560884a8f0e859e75846d1265ad6a8",
+          "mode": "voxel",
+          "extrusion_depth": 0.105
+        },
+        {
+          "tile_hash": "68af9cf6fd9c14a1327784e5acb59008df30a3f8c0edceb82d689e19031b0986",
+          "mode": "voxel",
+          "extrusion_depth": 0.105
+        },
+        {
+          "tile_hash": "ecee3c4cd195e95a86e1b243619781f46369fd2bf15c4b6da0d5385b1e88686e",
+          "mode": "voxel",
+          "extrusion_depth": 0.105
+        },
+        {
+          "tile_hash": "6e3a41fee2dfffecd36dab94d358c800376fdd04337eafb1c4817ad66b7ab76c",
+          "mode": "voxel",
+          "extrusion_depth": 0.085
+        },
+        {
+          "tile_hash": "4d044bac28bd459221c87a73c8a49725a1b873dfdbb3dfbb7c2805f2527f283a",
+          "mode": "voxel",
+          "extrusion_depth": 0.085
+        },
+        {
+          "tile_hash": "1bc4e0d763a1c9eeb8da2dd1be6a92cdb86c371ee7f8b5aced8469c39f952a0a",
+          "mode": "voxel",
+          "extrusion_depth": 0.085
+        },
+        {
+          "tile_hash": "0883f4620ee7e29f6ebcdae771c236260e8a09c5574623ca75790be0c5202430",
+          "mode": "voxel",
+          "extrusion_depth": 0.085
+        },
+        {
+          "tile_hash": "9e550773982c5f96a004593c3a512534995e5a84886b904241633f3304dae66c",
+          "mode": "voxel",
+          "extrusion_depth": 0.085
+        },
+        {
+          "tile_hash": "9679d92aa7c9466b0edb28a49f0c81d801a2275a229f0e476d52d56d096f0ae4",
+          "mode": "voxel",
+          "extrusion_depth": 0.085
+        },
+        {
+          "tile_hash": "c1bd13f3cc436ab9e3dd70dc8d1d0a95314e8036c8ec7e7754cf87022999d3ac",
+          "mode": "voxel",
+          "extrusion_depth": 0.085
+        },
+        {
+          "tile_hash": "dd21b3bea783b8bf3788e15a247572ec4aa004b79d2066ab7da8da78bc0e2f41",
+          "mode": "voxel",
+          "extrusion_depth": 0.085
+        },
+        {
+          "tile_hash": "050155e4e0373f2197a9b2508b1a431e15da50e9144ee9539953051dbc845c7a",
+          "mode": "voxel",
+          "extrusion_depth": 0.085
+        },
+        {
+          "tile_hash": "b4cb1ccd916e0606eedc3af7c37cff85cb11bb82d1dfebbf9e9b89c4c5c031a8",
+          "mode": "voxel",
+          "extrusion_depth": 0.085
+        },
+        {
+          "tile_hash": "ccb0367850144fd730fdb3cba28b839138760432ae4d7581137bc627a72c1e58",
+          "mode": "voxel",
+          "extrusion_depth": 0.055
+        },
+        {
+          "tile_hash": "7c2135a4dfff0b19af92e411780bc254e680ab5baae50badb12e4e3ada6a692b",
+          "mode": "voxel",
+          "extrusion_depth": 0.055
+        },
+        {
+          "tile_hash": "40f455086b3fee1148053f8770e2fcce2270e94ae995fa5952a44d73badb0934",
+          "mode": "voxel",
+          "extrusion_depth": 0.055
+        },
+        {
+          "tile_hash": "9cc633bda9f49399fdf29d3738bfac907a0e9912a32e5a7f8251f92a59e11953",
+          "mode": "voxel",
+          "extrusion_depth": 0.055
+        },
+        {
+          "tile_hash": "938af097abf6ee214b989bcc55143c35a486daaf1ba2ed5eec81c4b1a838d9fc",
+          "mode": "voxel",
+          "extrusion_depth": 0.055
+        },
+        {
+          "tile_hash": "38f6f515e0f97a07b2b723ee6f81a257567290f03c265132483822e4ad33921a",
+          "mode": "voxel",
+          "extrusion_depth": 0.055
+        },
+        {
+          "tile_hash": "c9385c69d3b69ea9c08575650e5c1ed6c9c72943eb169306c4bdd5526f3a3dfe",
+          "mode": "voxel",
+          "extrusion_depth": 0.055
+        },
+        {
+          "tile_hash": "753fb0b91de66ff4a2929988327006fcce033c6c3f504215ad248501287f8848",
+          "mode": "voxel",
+          "extrusion_depth": 0.05
+        },
+        {
+          "tile_hash": "bddd9ea6ee7df9b8e1ae5dd4c28479df32c1e86879ad48cefa21626eb87870de",
+          "mode": "voxel",
+          "extrusion_depth": 0.05
+        },
+        {
+          "tile_hash": "46289295dd2a98e141552e0db6f8e886bc7b92563450311fd32bbee50920f456",
+          "mode": "voxel",
+          "extrusion_depth": 0.05
+        },
+        {
+          "tile_hash": "92ee10971ead6caaea8e548036534eb31d2dd8a1267ea04c55090afaab449f2f",
+          "mode": "voxel",
+          "extrusion_depth": 0.05
+        },
+        {
+          "tile_hash": "b8f43f44db50e0c16c8e58989fa74cfb46dd35dd752c4b7597a40d7fca51f6c0",
+          "mode": "voxel",
+          "extrusion_depth": 0.05
+        },
+        {
+          "tile_hash": "bed9b504c169802da17ecf323b9053606c72c2c3140f47c47d5f01305822a07d",
+          "mode": "voxel",
+          "extrusion_depth": 0.05
+        },
+        {
+          "tile_hash": "a678444983ca5b9cb6f3eed7ed8f33d90962d7f886b71750ee6f2b29ff51c889",
+          "mode": "voxel",
+          "extrusion_depth": 0.05
+        },
+        {
+          "tile_hash": "b874f4f383b37867758221ccb8be032fedaa7c78e6cea1891c42295821e356ef",
+          "mode": "voxel",
+          "extrusion_depth": 0.05
+        },
+        {
+          "tile_hash": "a081442098bcacdbed5817512e85c6f71eeb7212e4280889380fccf0797d96b4",
+          "mode": "voxel",
+          "extrusion_depth": 0.04
+        },
+        {
+          "tile_hash": "797b682dc339686c53ba5d91c3bb248623246e84b851095a303f19fc82570a40",
+          "mode": "voxel",
+          "extrusion_depth": 0.04
+        },
+        {
+          "tile_hash": "993af1b56d66b534ec1447799b3ccb90bf4893132e083eae0d5444eeccac4d32",
+          "mode": "voxel",
+          "extrusion_depth": 0.04
+        },
+        {
+          "tile_hash": "9f514167ac74df4c8499a81cea203f0053ac6f6b50ac85f9dfbc55f54fe1c0f1",
+          "mode": "voxel",
+          "extrusion_depth": 0.04
+        }
       ]
     }
   },
   "scenes": [
     {
-      "id": "crysta_return",
+      "id": "crysta_exterior_frozen",
       "preset": "biome_underworld_village",
       "wram_match": [
-        { "addr": 1150, "value": 10 },
-        { "addr": 1732, "value": 64, "mask": 64 }
+        {
+          "addr": 1150,
+          "value": 10
+        },
+        {
+          "addr": 1732,
+          "value": 64,
+          "mask": 64
+        }
       ],
-      "light": { "ambient": 0.54, "dir_x": -0.35, "dir_y": -0.72, "dir_z": -0.6, "bloom": 0.34, "dof": 0.28 }
+      "light": {
+        "ambient": 0.58,
+        "dir_x": -0.35,
+        "dir_y": -0.72,
+        "dir_z": -0.6,
+        "bloom": 0.68,
+        "dof": 0.44
+      }
     },
     {
       "id": "crysta_exterior",
       "preset": "biome_underworld_village",
       "wram_addr": 1150,
       "wram_value": 10,
-      "light": { "bloom": 0.3, "dof": 0.28 }
+      "light": {
+        "bloom": 0.62,
+        "dof": 0.42
+      }
+    },
+    {
+      "id": "crysta_forbidden_basement",
+      "preset": "biome_underworld_tower",
+      "wram_addr": 1150,
+      "wram_value": 11,
+      "light": {
+        "ambient": 0.56,
+        "dir_x": -0.3,
+        "dir_y": -0.76,
+        "dir_z": -0.58,
+        "bloom": 0.72,
+        "dof": 0.38
+      }
+    },
+    {
+      "id": "crysta_elders_house_room",
+      "preset": "biome_interior_house",
+      "wram_addr": 1150,
+      "wram_value": 12
     },
     {
       "id": "crysta_elders_hall",
       "preset": "biome_interior_house",
       "wram_addr": 1150,
       "wram_value": 13,
-      "light": { "ambient": 0.6, "dir_x": -0.25, "dir_y": -0.8, "dir_z": -0.54, "bloom": 0.24, "dof": 0.18 }
+      "light": {
+        "ambient": 0.48,
+        "dir_x": -0.25,
+        "dir_y": -0.8,
+        "dir_z": -0.54,
+        "bloom": 0.66,
+        "dof": 0.48
+      }
+    },
+    {
+      "id": "crysta_elders_hall_main",
+      "preset": "biome_interior_house",
+      "wram_addr": 1150,
+      "wram_value": 15,
+      "light": {
+        "ambient": 0.48,
+        "dir_x": -0.32,
+        "dir_y": -0.78,
+        "dir_z": -0.54,
+        "bloom": 0.66,
+        "dof": 0.48
+      }
+    },
+    {
+      "id": "crysta_elders_hall_side",
+      "preset": "biome_interior_house",
+      "wram_addr": 1150,
+      "wram_value": 17
+    },
+    {
+      "id": "crysta_village_interior",
+      "preset": "biome_interior_house",
+      "wram_addr": 1150,
+      "wram_value": 30
     }
   ]
 }
