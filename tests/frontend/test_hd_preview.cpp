@@ -514,6 +514,41 @@ int check_adjacent_character_clustering() {
     return fail("each character's own head and legs must share one vertical depth plane");
   if(a_legs->vertices[0].z == b_legs->vertices[0].z)
     return fail("adjacent characters at different foot Y must not merge onto the same depth plane");
+
+  // Also test player overlapping directly in front of a shorter NPC whose right shoulder is clipped
+  // to 2px by the player's head: NPC head, shoulders, and left leg must stay together, not split onto player.
+  std::fill(frame.sprites.begin(), frame.sprites.end(), 0u);
+  // Player (tags 16..23): x=[60..77], y=[60..91]
+  fill_sprite(16, 60, 75, 65, 81);
+  fill_sprite(17, 60, 69, 66, 75);
+  fill_sprite(18, 61, 60, 76, 71);
+  fill_sprite(19, 72, 68, 77, 75);
+  fill_sprite(22, 60, 75, 75, 91);
+  // Shorter NPC behind player (tags 24, 25, 27, 28): x=[56..70], y=[49..74]
+  fill_sprite(24, 58, 49, 70, 59);  // NPC head
+  fill_sprite(25, 64, 59, 70, 61);  // NPC right shoulder clipped to 2px by player head!
+  fill_sprite(27, 57, 67, 64, 74);  // NPC left leg
+  fill_sprite(28, 56, 59, 64, 67);  // NPC left shoulder
+  // Re-stamp player head over overlapping pixels just like SNES PPU priority
+  fill_sprite(18, 61, 60, 76, 71);
+
+  const auto overlap_preview = detail::make_hd_preview(frame, scene::build_scene(state, profile), 4.0f / 3.0f);
+  std::size_t ov_shadows = 0;
+  for(const auto& d : overlap_preview.draws) {
+    if(d.shadow) ++ov_shadows;
+  }
+  const auto* p_legs = sprite_draw(overlap_preview, 22);
+  const auto* n_head = sprite_draw(overlap_preview, 24);
+  const auto* n_rsh = sprite_draw(overlap_preview, 25);
+  const auto* n_leg = sprite_draw(overlap_preview, 27);
+  if(!p_legs || !n_head || !n_rsh || !n_leg)
+    return fail("expected all player and overlapped NPC sprite pieces");
+  if(ov_shadows != 2u)
+    return fail("overlapped short NPC and player must stay in 2 separate clusters");
+  if(n_head->vertices[0].z != n_leg->vertices[0].z || n_rsh->vertices[0].z != n_leg->vertices[0].z)
+    return fail("overlapped NPC head and clipped shoulder must stay attached to NPC's own legs");
+  if(n_leg->vertices[0].z == p_legs->vertices[0].z)
+    return fail("overlapped NPC must not snap onto player's depth plane");
   std::puts("hd_preview: adjacent_character_clustering=ok");
   return 0;
 }

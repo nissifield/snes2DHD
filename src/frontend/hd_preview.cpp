@@ -408,7 +408,15 @@ HdPreview make_hd_preview(const HdFrame& frame, const scene::Scene& scene, float
       if(!x_touch || !y_touch) return false;
       const int u_w = std::max(a.right, b.right) - std::min(a.left, b.left);
       const int u_h = std::max(a.bottom, b.bottom) - std::min(a.top, b.top);
-      return u_w <= 23 && u_h <= 34;
+      if(u_w > 23 || u_h > 34) return false;
+      const int ha = a.bottom - a.top, hb = b.bottom - b.top;
+      const int wa = a.right - a.left, wb = b.right - b.left;
+      // Never merge two already-complete characters (e.g. a short 16x25 NPC overlapping a 17x31 player).
+      if(ha >= 22 && hb >= 22) return false;
+      if((ha >= 24 && hb >= 18) || (hb >= 24 && ha >= 18)) {
+        if(u_w - std::max(wa, wb) >= 3) return false;
+      }
+      return true;
     };
     for(std::size_t a = 0; a < surfaces.size(); ++a) {
       if(surfaces[a].tag == 0 || surfaces[a].voxel) continue;
@@ -424,16 +432,21 @@ HdPreview make_hd_preview(const HdFrame& frame, const scene::Scene& scene, float
       if(surfaces[a].tag == 0 || surfaces[a].voxel) continue;
       const auto& ba = surfaces[a].bounds;
       const int cxa = ba.left + ba.right;
+      const int ha = ba.bottom - ba.top;
       for(std::size_t b = a + 1; b < surfaces.size(); ++b) {
         if(surfaces[b].tag == 0 || surfaces[b].voxel) continue;
         if(surfaces[a].depth != surfaces[b].depth || surfaces[a].blend != surfaces[b].blend) continue;
         const auto& bb = surfaces[b].bounds;
         if(!can_merge(ba, bb)) continue;
         const int cxb = bb.left + bb.right;
+        const int hb = bb.bottom - bb.top;
         const int u_w = std::max(ba.right, bb.right) - std::min(ba.left, bb.left);
         const int u_h = std::max(ba.bottom, bb.bottom) - std::min(ba.top, bb.top);
         const int tag_gap = std::abs(static_cast<int>(surfaces[a].tag) - static_cast<int>(surfaces[b].tag));
-        const int score = std::abs(cxa - cxb) * 4 + u_w * 2 + u_h + std::min(tag_gap, 16);
+        // Strongly prefer contiguous OAM slots (same SNES metasprite) and small boot/accent pieces
+        // vertically contained inside a character's leg/torso box so nearby characters never steal pieces.
+        const bool v_contained = (u_h == std::max(ha, hb)) && (std::min(ha, hb) <= 6);
+        const int score = std::min(tag_gap, 16) * 16 + std::abs(cxa - cxb) * 3 + u_w * 2 + u_h - (v_contained ? 80 : 0);
         candidates.push_back({score, a, b});
       }
     }
