@@ -47,6 +47,14 @@ def read_profile(path):
     return profile
 
 
+def check_presets(profile):
+    presets = profile.get("presets") or {}
+    for index, scene in enumerate(profile.get("scenes") or []):
+        preset = scene.get("preset")
+        if preset is not None and preset not in presets:
+            raise ValueError(f"$.scenes[{index}].preset: unknown preset {preset!r}")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("profiles", nargs="+", type=Path)
@@ -75,7 +83,9 @@ def main():
     status = 0
     for path in args.profiles:
         try:
-            validator.validate(read_profile(path))
+            profile = read_profile(path)
+            validator.validate(profile)
+            check_presets(profile)
         except exceptions.ValidationError as error:
             print(f"{path}: {error.json_path}: {error.message}", file=sys.stderr)
             status = 1

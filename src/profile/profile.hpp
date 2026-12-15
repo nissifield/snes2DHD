@@ -19,6 +19,8 @@ struct LayerRule {
   RenderMode mode = RenderMode::Stock2D;
   float depth = 0.0f;
   float tilt_deg = 0.0f;
+  bool overlay = false;
+  bool shadow_receiver = true;
 
   bool operator==(const LayerRule&) const = default;
 };
@@ -28,8 +30,18 @@ struct SpriteRule {
   RenderMode mode = RenderMode::Flat;
   float depth_bias = 0.0f;
   float height_scale = 1.0f;
+  float extrusion_depth = 0.0f;
 
   bool operator==(const SpriteRule&) const = default;
+};
+
+struct TileRule {
+  std::string tile_hash;
+  RenderMode mode = RenderMode::Flat;
+  float depth_bias = 0.0f;
+  float extrusion_depth = 0.0f;
+
+  bool operator==(const TileRule&) const = default;
 };
 
 struct CameraPreset {
@@ -49,15 +61,27 @@ struct LightPreset {
   bool operator==(const LightPreset&) const = default;
 };
 
+struct WramCondition {
+  std::uint32_t addr = 0;
+  std::uint8_t value = 0;
+  std::uint8_t mask = 255;
+
+  bool operator==(const WramCondition&) const = default;
+};
+
 struct SceneRule {
   std::string id;
   std::uint32_t wram_addr = 0;
   std::uint8_t wram_value = 0;
   bool has_selector = false;
+  std::vector<WramCondition> wram_match;
   CameraPreset camera;
   LightPreset light;
   std::vector<LayerRule> layers;
   std::vector<SpriteRule> sprites;
+  std::vector<TileRule> tiles;
+  bool mode7_hdma_override = false;
+  bool allow_color_math = false;
 
   bool operator==(const SceneRule&) const = default;
 };

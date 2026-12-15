@@ -20,6 +20,8 @@ struct Plane {
   float depth = 0.0f;
   float tilt_deg = 0.0f;
   bool stock_2d = false;
+  bool overlay = false;
+  bool shadow_receiver = true;
 
   bool operator==(const Plane&) const = default;
 };
@@ -33,8 +35,22 @@ struct Billboard {
   float height = 8.0f;
   bool voxel = false;
   float height_scale = 1.0f;
+  float extrusion_depth = 0.0f;
+  std::uint32_t mask_width = 0;
+  std::uint32_t mask_height = 0;
+  std::vector<std::uint8_t> opaque_mask;
 
   bool operator==(const Billboard&) const = default;
+};
+
+struct TileOverride {
+  std::string tile_hash;
+  float depth_bias = 0.0f;
+  float extrusion_depth = 0.0f;
+  bool voxel = false;
+  bool stock_2d = false;
+
+  bool operator==(const TileOverride&) const = default;
 };
 
 struct Mode7GroundPlane {
@@ -50,6 +66,7 @@ struct Mode7GroundPlane {
   std::uint8_t m7sel = 0;
   float depth = 0.0f;
   float tilt_deg = 0.0f;
+  bool hdma_override = false;
 
   bool operator==(const Mode7GroundPlane&) const = default;
 };
@@ -74,6 +91,7 @@ struct Lighting {
 
 struct Scene {
   bool is_stock_2d = true;
+  bool allow_color_math = false;
   std::uint16_t width = 256;
   std::uint16_t height = 224;
   std::string active_scene_id;
@@ -81,6 +99,7 @@ struct Scene {
   Lighting lighting;
   std::vector<Plane> planes;
   std::vector<Billboard> billboards;
+  std::vector<TileOverride> tile_overrides;
   std::optional<Mode7GroundPlane> mode7;
 
   bool operator==(const Scene&) const = default;

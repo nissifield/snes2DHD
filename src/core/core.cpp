@@ -76,11 +76,12 @@ struct HeadlessPlatform : ares::Platform {
   std::array<std::vector<std::uint32_t>, 16> hd_palette;
   std::array<std::uint8_t, 544> hd_oam{};
   std::array<std::uint16_t, 32768> hd_vram{};
+  std::array<std::uint16_t, 32768> hd_mode7_vram{};
   std::array<std::uint16_t, 256> hd_mode7_palette{};
   std::array<std::uint16_t, 8> hd_mode7_transform{};
   std::array<bool, 128> hd_sprite_seen{};
   std::vector<std::uint32_t> hd_wram;
-  std::uint8_t hd_obsel = 0, hd_m7sel = 0, hd_mode7_brightness = 0;
+  std::uint8_t hd_obsel = 0, hd_m7sel = 0, hd_mode7_brightness = 0, hd_tm = 0;
 
   auto pak(ares::Node::Object node) -> std::shared_ptr<nall::vfs::directory> override {
     return node->name() == "Super Famicom" ? system_pak : cartridge_pak;
@@ -158,8 +159,15 @@ auto capture_hd_scene(HeadlessPlatform& platform, const CapturePPU& ppu, unsigne
   platform.hd_obsel = (obj.tiledataAddress >> 13) | (obj.nameselect << 3) | (obj.baseSize << 5);
   write(0x2101, platform.hd_obsel);
   write(0x2105, ppu.io.bgMode);
-  write(0x212c, (ppu.obj.io.aboveEnable << 4) | (ppu.bg4.io.aboveEnable << 3) | (ppu.bg3.io.aboveEnable << 2)
-                | (ppu.bg2.io.aboveEnable << 1) | ppu.bg1.io.aboveEnable);
+  // Union TM across horizon-split transitions so upper non-Mode 7 sky layers remain enabled.
+  const bool sub_math = ppu.dac.io.blendMode != 0;
+  const auto tm = static_cast<std::uint8_t>((ppu.obj.io.aboveEnable << 4)
+      | ((ppu.bg4.io.aboveEnable || (sub_math && ppu.bg4.io.belowEnable)) << 3)
+      | ((ppu.bg3.io.aboveEnable || (sub_math && ppu.bg3.io.belowEnable)) << 2)
+      | ((ppu.bg2.io.aboveEnable || (sub_math && ppu.bg2.io.belowEnable)) << 1)
+      | (ppu.bg1.io.aboveEnable || (sub_math && ppu.bg1.io.belowEnable)));
+  platform.hd_tm |= tm;
+  write(0x212c, platform.hd_tm);
   if(mode7) {
     write(0x211a, platform.hd_m7sel);
     write16(0x210d, ppu.mode7.hoffset);
@@ -172,6 +180,21 @@ auto capture_hd_scene(HeadlessPlatform& platform, const CapturePPU& ppu, unsigne
     write16(0x2120, ppu.mode7.vcenter);
   }
 
+  auto capture_bg = [&](std::size_t idx, const auto& bg) {
+    auto& dst = platform.hd_frame.bg_layouts[idx];
+    dst.screen_address = static_cast<std::uint16_t>(bg.io.screenAddress);
+    dst.tiledata_address = static_cast<std::uint16_t>(bg.io.tiledataAddress);
+    dst.hoffset = static_cast<std::uint16_t>(bg.io.hoffset);
+    dst.voffset = static_cast<std::uint16_t>(bg.io.voffset);
+    dst.screen_size = static_cast<std::uint8_t>(bg.io.screenSize);
+    dst.tile_size = static_cast<std::uint8_t>(bg.io.tileSize);
+    dst.mode = bg.io.mode <= 2u ? static_cast<std::uint8_t>(bg.io.mode) : static_cast<std::uint8_t>(0xff);
+  };
+  capture_bg(0, ppu.bg1);
+  capture_bg(1, ppu.bg2);
+  capture_bg(2, ppu.bg3);
+  capture_bg(3, ppu.bg4);
+
   auto& oam = ares::SuperFamicom::ppuPerformanceImpl.obj.oam;
   for(unsigned i = 0; i < platform.hd_oam.size(); ++i) platform.hd_oam[i] = oam.read(i);
   for(const auto addr : platform.hd_wram) {
@@ -183,7 +206,7 @@ auto capture_hd_scene(HeadlessPlatform& platform, const CapturePPU& ppu, unsigne
 auto capture_mode7_map(HeadlessPlatform& platform, const CapturePPU& ppu,
                        const std::vector<std::uint32_t>& colors) -> void {
   auto& map = platform.hd_frame.mode7_map;
-  const auto& previous_vram = platform.hd_vram;
+  auto& previous_vram = platform.hd_mode7_vram;
   auto& previous_palette = platform.hd_mode7_palette;
   const unsigned brightness = ppu.io.displayBrightness;
   if(!map.empty() && platform.hd_mode7_brightness == brightness
@@ -191,6 +214,7 @@ auto capture_mode7_map(HeadlessPlatform& platform, const CapturePPU& ppu,
       && std::equal(previous_vram.begin(), previous_vram.end(), ppu.vram.data)) return;
   platform.hd_mode7_brightness = brightness;
   std::copy_n(ppu.dac.cgram, previous_palette.size(), previous_palette.begin());
+  std::copy_n(ppu.vram.data, previous_vram.size(), previous_vram.begin());
   map.resize(Mode7MapSize * Mode7MapSize);
   std::array<std::uint32_t, 256> palette{};
   for(unsigned i = 1; i < palette.size(); ++i) palette[i] = 0xff000000u | colors[ppu.dac.cgram[i]];
@@ -217,6 +241,7 @@ auto capture_hd_scanline(void* context, const CapturePPU& ppu) -> void {
     const std::size_t size = HdWidth * height;
     for(auto& layer : frame.backgrounds) layer.resize(size);
     frame.sprites.resize(size);
+    frame.sprite_boxes = {};
     frame.backdrop.resize(size);
     platform.tap.begin_frame(platform.frame_index, frame.width, frame.height);
   }
@@ -233,29 +258,37 @@ auto capture_hd_scanline(void* context, const CapturePPU& ppu) -> void {
     ppu.mode7.hoffset, ppu.mode7.voffset, ppu.mode7.hcenter, ppu.mode7.vcenter,
   };
   platform.hd_saw_blank |= blank;
-  if(platform.hd_has_scene && !blank && frame.mode7 != mode7) {
+  // Allow a single top-sky (non-Mode 7) -> bottom-ground (Mode 7) horizon split; leaving Mode 7 still falls back.
+  const bool entering_mode7 = platform.hd_has_scene && !blank && !frame.mode7 && mode7;
+  if(platform.hd_has_scene && !blank && frame.mode7 && !mode7) {
     platform.hd_unsupported = true;
     return;
   }
   const auto& layer_window = ppu.bg1.window;
-  if((frame.mode7 || (!blank && mode7))
+  const bool active_mode7 = frame.mode7 || (!blank && mode7);
+  if(active_mode7
       && (platform.hd_saw_blank || ppu.io.extbg || ppu.dac.io.directColor || ppu.mode7.repeat >= 2u
           || ppu.bg1.io.mosaicEnable || (layer_window.aboveEnable && (layer_window.oneEnable || layer_window.twoEnable))
           || !std::all_of(ppu.dac.windowAbove, ppu.dac.windowAbove + HdWidth, [](bool enabled) { return enabled; })
-          || (platform.hd_has_scene && (mode7_transform != platform.hd_mode7_transform
-              || m7sel != platform.hd_m7sel || ppu.io.displayBrightness != platform.hd_mode7_brightness
+          || (frame.mode7 && (m7sel != platform.hd_m7sel || ppu.io.displayBrightness != platform.hd_mode7_brightness
               || !std::equal(platform.hd_mode7_palette.begin(), platform.hd_mode7_palette.end(), ppu.dac.cgram))))) {
     platform.hd_unsupported = true;
     return;
   }
+  if(frame.mode7 && mode7_transform != platform.hd_mode7_transform) {
+    frame.mode7_raster_changed = true;
+  }
   const auto& colors = hd_color_row(platform, ppu);
-  if(!blank && !platform.hd_has_scene) {
+  if((!blank && !platform.hd_has_scene) || entering_mode7) {
     frame.mode7 = mode7;
+    if(entering_mode7) frame.mode7_raster_changed = true;
+    if(mode7) frame.mode7_start_line = static_cast<std::uint16_t>(y);
     platform.hd_m7sel = m7sel;
     platform.hd_mode7_transform = mode7_transform;
     capture_hd_scene(platform, ppu, y, mode7);
     if(mode7) capture_mode7_map(platform, ppu, colors);
     std::copy_n(ppu.vram.data, platform.hd_vram.size(), platform.hd_vram.begin());
+    frame.vram.assign(platform.hd_vram.begin(), platform.hd_vram.end());
     platform.hd_has_scene = true;
   }
 
@@ -264,18 +297,57 @@ auto capture_hd_scanline(void* context, const CapturePPU& ppu) -> void {
     frame.priorities[layer] = std::max(frame.priorities[layer], static_cast<unsigned>(capture.priorities[layer]));
   }
   const std::uint32_t backdrop = 0xff000000u | colors[ppu.dac.cgram[0]];
+  const HdBlendMode scanline_blend = ppu.dac.io.colorMode
+      ? (ppu.dac.io.colorHalve ? HdBlendMode::SubHalf : HdBlendMode::Sub)
+      : (ppu.dac.io.colorHalve ? HdBlendMode::AddHalf : HdBlendMode::Add);
+  const std::array<bool, 4> bg_above{
+      static_cast<bool>(ppu.bg1.io.aboveEnable), static_cast<bool>(ppu.bg2.io.aboveEnable),
+      static_cast<bool>(ppu.bg3.io.aboveEnable), static_cast<bool>(ppu.bg4.io.aboveEnable),
+  };
   for(unsigned x = 0; x < HdWidth; ++x) {
     const unsigned offset = y * HdWidth + x;
     const bool visible = !blank && ppu.dac.windowAbove[x];
-    if(!blank && ppu.dac.windowBelow[x] && ppu.dac.io.colorEnable[ppu.dac.above[x].source]) platform.hd_unsupported = true;
+    const auto source = ppu.dac.above[x].source;
+    const auto& below = ppu.dac.below[x];
+    const bool subscreen_bg = ppu.dac.io.blendMode != 0 && below.source < 4u
+        && !bg_above[below.source] && below.priority != 0;
+    if(!blank && ppu.dac.windowBelow[x] && ppu.dac.io.colorEnable[source]) {
+      frame.color_math_used = true;
+      if(subscreen_bg) {
+        // Subscreen-only translucent BG (e.g. Crysta floating clouds/rings): keep main-screen
+        // ground and sprites opaque and composite the subscreen BG with the active blend mode.
+        frame.layer_blend[below.source] = scanline_blend;
+        frame.priorities[below.source] = std::max(frame.priorities[below.source], 12u);
+      } else if(below.source < 4u && bg_above[below.source] && source < 4u) {
+        frame.layer_blend[source] = scanline_blend;
+      } else if(source == CapturePPU::Source::OBJ2 && below.source < 4u && bg_above[below.source]) {
+        frame.layer_blend[4] = scanline_blend;
+      }
+    }
     frame.backdrop[offset] = visible ? backdrop : 0xff000000u;
     for(unsigned layer = 0; layer < frame.backgrounds.size(); ++layer) {
-      const auto color = capture.backgrounds[layer][x];
-      frame.backgrounds[layer][offset] = visible && (color & 0x8000u) ? (0xff000000u | colors[color & 0x7fffu]) : 0u;
+      if(subscreen_bg && layer == below.source) {
+        frame.backgrounds[layer][offset] = visible ? (0xff000000u | colors[below.color & 0x7fffu]) : 0u;
+      } else {
+        const auto color = capture.backgrounds[layer][x];
+        frame.backgrounds[layer][offset] = visible && (color & 0x8000u) ? (0xff000000u | colors[color & 0x7fffu]) : 0u;
+      }
     }
     const auto owner = capture.spriteOwner[x];
-    frame.sprites[offset] = visible && owner ? (static_cast<std::uint32_t>(owner) << 24) | colors[capture.sprites[x]] : 0u;
-    if(visible && owner) platform.hd_sprite_seen[owner - 1u] = true;
+    if(visible && owner) {
+      auto& box = frame.sprite_boxes[owner - 1u];
+      box.left = std::min(box.left, static_cast<std::uint16_t>(x));
+      box.top = std::min(box.top, static_cast<std::uint16_t>(y));
+      box.right = std::max(box.right, static_cast<std::uint16_t>(x + 1u));
+      box.bottom = std::max(box.bottom, static_cast<std::uint16_t>(y + 1u));
+    }
+    const bool blend_over_sprite = !blank && ppu.dac.windowBelow[x]
+        && ppu.dac.io.colorEnable[source] && ppu.dac.io.blendMode != 0
+        && (below.source == CapturePPU::Source::OBJ1 || below.source == CapturePPU::Source::OBJ2);
+    const bool bg_occludes_sprite = source < 4u && !blend_over_sprite;
+    const bool sprite_visible = visible && owner && !bg_occludes_sprite;
+    frame.sprites[offset] = sprite_visible ? (static_cast<std::uint32_t>(owner) << 24) | colors[capture.sprites[x]] : 0u;
+    if(sprite_visible) platform.hd_sprite_seen[owner - 1u] = true;
   }
 }
 
@@ -283,8 +355,15 @@ auto finish_hd_frame(HeadlessPlatform& platform) -> void {
   auto& frame = platform.hd_frame;
   frame.valid = !platform.hd_unsupported && platform.hd_has_scene && platform.hd_rows == frame.height;
   if(!frame.valid) {
+    frame.layer_blend = {};
+    frame.color_math_used = false;
     frame.mode7 = false;
+    frame.mode7_raster_changed = false;
+    frame.mode7_start_line = 0;
     frame.mode7_map.clear();
+    frame.bg_layouts = {};
+    frame.sprite_boxes = {};
+    frame.vram.clear();
     platform.tap.begin_frame(platform.frame_index, frame.width, frame.height);
     return;
   }
@@ -637,8 +716,12 @@ const Frame& run_frame() {
   if(instance->hd_enabled) {
     instance->hd_rows = 0;
     instance->hd_has_scene = instance->hd_unsupported = instance->hd_saw_blank = false;
+    instance->hd_tm = 0;
     instance->hd_frame.priorities = {};
-    instance->hd_frame.mode7 = instance->hd_frame.valid = false;
+    instance->hd_frame.layer_blend = {};
+    instance->hd_frame.color_math_used = false;
+    instance->hd_frame.mode7 = instance->hd_frame.mode7_raster_changed = instance->hd_frame.valid = false;
+    instance->hd_frame.mode7_start_line = 0;
     instance->hd_sprite_seen = {};
     capture.context = instance.get();
     capture.scanline = capture_hd_scanline;

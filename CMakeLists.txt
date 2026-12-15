@@ -96,7 +96,7 @@ add_library(snes2dhd_scene STATIC
   src/scene/scene_builder.cpp
 )
 target_include_directories(snes2dhd_scene PUBLIC ${CMAKE_SOURCE_DIR}/src)
-target_link_libraries(snes2dhd_scene PUBLIC snes2dhd_profile PRIVATE snes2dhd_tools)
+target_link_libraries(snes2dhd_scene PUBLIC snes2dhd_profile snes2dhd_tools)
 
 add_executable(test_scene_builder tests/scene/test_scene_builder.cpp)
 target_link_libraries(test_scene_builder PRIVATE snes2dhd_scene snes2dhd_tools)
@@ -104,6 +104,9 @@ target_link_libraries(test_scene_builder PRIVATE snes2dhd_scene snes2dhd_tools)
 find_package(SDL3 REQUIRED CONFIG COMPONENTS SDL3)
 add_executable(snes2dhd src/frontend/main.cpp src/frontend/hd_preview.cpp)
 target_link_libraries(snes2dhd PRIVATE snes2dhd_core snes2dhd_renderer SDL3::SDL3)
+
+add_executable(snes2dhd-gpu-snap src/tools/gpu_snap.cpp src/frontend/hd_preview.cpp)
+target_link_libraries(snes2dhd-gpu-snap PRIVATE snes2dhd_core snes2dhd_renderer SDL3::SDL3)
 
 add_executable(test_keyboard_input tests/frontend/test_keyboard_input.cpp)
 target_include_directories(test_keyboard_input PRIVATE ${CMAKE_SOURCE_DIR}/src)
@@ -207,11 +210,19 @@ foreach(parameter unchanged a b c d hoffset voffset hcenter vcenter)
   list(APPEND mode7_raster_roms ${CMAKE_BINARY_DIR}/m2-mode7-raster-${parameter}.sfc)
   list(APPEND mode7_raster_fixtures m2_mode7_raster_${parameter})
 endforeach()
+foreach(split horizon exit)
+  add_test(NAME make_m2_mode7_split_${split}
+    COMMAND Python3::Interpreter ${CMAKE_SOURCE_DIR}/tests/frontend/make_m2_demo_rom.py --mode7-split ${split}
+            ${CMAKE_BINARY_DIR}/m2-mode7-split-${split}.sfc ${CMAKE_BINARY_DIR}/m2-mode7-split-${split}.json
+  )
+  set_tests_properties(make_m2_mode7_split_${split} PROPERTIES FIXTURES_SETUP m2_mode7_split_${split})
+endforeach()
 add_test(NAME hd_frame
   COMMAND $<TARGET_FILE:test_hd_frame> ${CMAKE_BINARY_DIR}/m2-demo.sfc ${CMAKE_BINARY_DIR}/m2-mode7.sfc
           ${CMAKE_BINARY_DIR}/m2-mode7-motion.sfc ${mode7_raster_roms}
+          ${CMAKE_BINARY_DIR}/m2-mode7-split-horizon.sfc ${CMAKE_BINARY_DIR}/m2-mode7-split-exit.sfc
 )
-set_tests_properties(hd_frame PROPERTIES FIXTURES_REQUIRED "m2_demo;m2_mode7;m2_mode7_motion;${mode7_raster_fixtures}")
+set_tests_properties(hd_frame PROPERTIES FIXTURES_REQUIRED "m2_demo;m2_mode7;m2_mode7_motion;${mode7_raster_fixtures};m2_mode7_split_horizon;m2_mode7_split_exit")
 add_test(NAME hd_preview
   COMMAND $<TARGET_FILE:test_hd_preview>
 )

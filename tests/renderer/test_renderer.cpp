@@ -234,6 +234,18 @@ auto main() -> int {
     const RenderBatch extreme = build_render_batch(s);
     check("mixed: extreme or degenerate dimensions preserve finite geometry", extreme.vertices.size() == 24u
         && std::all_of(extreme.vertices.begin(), extreme.vertices.end(), [](const Vertex& v) { return all_finite(v); }));
+
+    // Non-solid 2x2 L-shape mask (3 opaque cells => 14 visible faces = 56 verts, 84 indices) + explicit extrusion_depth.
+    scene::Scene masked;
+    masked.is_stock_2d = false;
+    masked.billboards = {scene::Billboard{0, 64.0f, 56.0f, 0.5f, 16.0f, 16.0f, true, 1.0f, 0.30f, 2u, 2u, {1, 0, 1, 1}}};
+    const RenderBatch mbatch = build_render_batch(masked);
+    check("masked voxel: 14 faces (56 verts, 84 indices)", mbatch.vertices.size() == 56u && mbatch.indices.size() == 84u);
+    for(const auto& v : mbatch.vertices) {
+      check("masked voxel: finite + texel-center UVs + explicit depth",
+          all_finite(v) && (approx(v.u, 0.25f) || approx(v.u, 0.75f)) && (approx(v.v, 0.25f) || approx(v.v, 0.75f))
+          && approx(std::fabs(v.z + 0.5f), 0.15f) && approx(vec_len(v.nx, v.ny, v.nz), 1.0f));
+    }
   }
 
   // 3. Mode 7 active ground plane adds +4 vertices and +6 indices; inactive adds none.

@@ -46,7 +46,7 @@ auto select_scene_rule(const FrameState& frame, const profile::Profile& profile)
 
   bool has_any_selector = false;
   for(const auto& s : profile.scenes) {
-    if(s.has_selector) {
+    if(s.has_selector || !s.wram_match.empty()) {
       has_any_selector = true;
       break;
     }
@@ -59,16 +59,40 @@ auto select_scene_rule(const FrameState& frame, const profile::Profile& profile)
     }
   }
 
+  auto matches_cond = [&](const profile::WramCondition& c) -> bool {
+    const auto it = wram.find(c.addr);
+    return it != wram.end() && (it->second & c.mask) == (c.value & c.mask);
+  };
+
+  // Higher condition count wins (e.g. compound story variant beats single map-ID); ties break by declaration order.
+  const profile::SceneRule* best_match = nullptr;
+  std::size_t best_specificity = 0;
   const profile::SceneRule* default_scene = nullptr;
   for(const auto& s : profile.scenes) {
-    if(s.has_selector) {
-      const auto it = wram.find(s.wram_addr);
-      if(it != wram.end() && it->second == s.wram_value) return &s;
+    if(!s.wram_match.empty()) {
+      if(s.wram_match.size() <= best_specificity) continue;
+      bool all_match = true;
+      for(const auto& c : s.wram_match) {
+        if(!matches_cond(c)) {
+          all_match = false;
+          break;
+        }
+      }
+      if(all_match) {
+        best_match = &s;
+        best_specificity = s.wram_match.size();
+      }
+    } else if(s.has_selector) {
+      if(1u <= best_specificity) continue;
+      if(matches_cond(profile::WramCondition{s.wram_addr, s.wram_value, 255u})) {
+        best_match = &s;
+        best_specificity = 1u;
+      }
     } else if(!default_scene) {
       default_scene = &s;
     }
   }
-  return default_scene;
+  return best_match ? best_match : default_scene;
 }
 
 auto read_ppu_state(const FrameState& frame) -> PpuState {
@@ -124,6 +148,7 @@ auto build_mode7(const profile::SceneRule& rule, const PpuState& ppu) -> std::op
   plane.scroll_x = decode_m7_signed13(ppu.m7hofs);
   plane.scroll_y = decode_m7_signed13(ppu.m7vofs);
   plane.m7sel = ppu.m7sel;
+  plane.hdma_override = rule.mode7_hdma_override;
   for(const auto& layer_rule : rule.layers) {
     if(layer_rule.layer == 0) {
       plane.depth = layer_rule.depth;
@@ -177,6 +202,23 @@ auto obj_tile_vram_addr(std::uint8_t obsel, std::uint8_t tile, std::uint8_t attr
   return (base_bytes + table_offset + static_cast<std::uint32_t>(tile) * kTile4bppBytes) & 0xffffu;
 }
 
+auto decode_4bpp_opacity_mask(const std::array<std::uint8_t, kTile4bppBytes>& tile,
+                              std::uint8_t attr) -> std::vector<std::uint8_t> {
+  std::vector<std::uint8_t> mask(64u, 0u);
+  const bool hflip = (attr & 0x40u) != 0u;
+  const bool vflip = (attr & 0x80u) != 0u;
+  for(std::uint32_t y = 0u; y < 8u; ++y) {
+    const std::uint32_t sy = vflip ? (7u - y) : y;
+    const std::uint8_t row = static_cast<std::uint8_t>(
+        tile[sy * 2u] | tile[sy * 2u + 1u] | tile[16u + sy * 2u] | tile[16u + sy * 2u + 1u]);
+    for(std::uint32_t x = 0u; x < 8u; ++x) {
+      const std::uint32_t bit = hflip ? x : (7u - x);
+      mask[y * 8u + x] = static_cast<std::uint8_t>((row >> bit) & 1u);
+    }
+  }
+  return mask;
+}
+
 auto parse_hex_tile_id(std::string_view text) -> std::optional<std::uint16_t> {
   if(text.size() >= 2 && text[0] == '0' && (text[1] == 'x' || text[1] == 'X')) {
     text.remove_prefix(2);
@@ -204,6 +246,8 @@ auto build_planes(const profile::SceneRule& rule, const PpuState& ppu) -> std::v
       layer_rule.depth,
       layer_rule.tilt_deg,
       layer_rule.mode == profile::RenderMode::Stock2D,
+      layer_rule.overlay,
+      layer_rule.shadow_receiver,
     };
   }
   if(ppu.has_tm) {
@@ -241,7 +285,9 @@ auto build_billboards(const FrameState& frame, const profile::SceneRule& rule, c
   // Keep short hex tile-ID matching as backward-compatible fallback when tile_hash is not 64 hex chars.
   std::vector<std::pair<std::uint16_t, const profile::SpriteRule*>> tile_id_rules;
   tile_id_rules.reserve(rule.sprites.size());
+  bool has_voxel_rule = false;
   for(const auto& sr : rule.sprites) {
+    if(sr.mode == profile::RenderMode::Voxel) has_voxel_rule = true;
     if(is_sha256_hex(sr.tile_hash)) {
       sha256_rules.try_emplace(to_lower_ascii(sr.tile_hash), &sr);
     } else if(sr.tile_hash.size() != 64u) {
@@ -254,7 +300,7 @@ auto build_billboards(const FrameState& frame, const profile::SceneRule& rule, c
   std::vector<std::uint8_t> vram;
   std::vector<std::uint8_t> vram_written;
   bool any_vram = false;
-  if(!sha256_rules.empty()) {
+  if(!sha256_rules.empty() || has_voxel_rule) {
     vram.assign(kVramBytes, 0u);
     vram_written.assign(kVramBytes, 0u);
     for(const auto& m : frame.mem_writes) {
@@ -295,16 +341,16 @@ auto build_billboards(const FrameState& frame, const profile::SceneRule& rule, c
     if(x + sprite_w <= 0 || x >= static_cast<int>(frame.width)) continue;
 
     const profile::SpriteRule* sr = nullptr;
+    std::array<std::uint8_t, kTile4bppBytes> tile_bytes{};
+    bool tile_written = false;
     if(any_vram) {
       const std::uint32_t tile_addr = obj_tile_vram_addr(ppu.obsel, tile_low, attr);
-      std::array<std::uint8_t, kTile4bppBytes> tile_bytes{};
-      bool tile_written = false;
       for(std::uint32_t k = 0; k < kTile4bppBytes; ++k) {
         const std::size_t addr = static_cast<std::size_t>((tile_addr + k) & 0xffffu);
         tile_bytes[k] = vram[addr];
         if(vram_written[addr] != 0u) tile_written = true;
       }
-      if(tile_written) {
+      if(tile_written && !sha256_rules.empty()) {
         const std::string tile_sha = tools::hash_tile_bytes(tile_bytes);
         if(const auto it = sha256_rules.find(tile_sha); it != sha256_rules.end()) {
           sr = it->second;
@@ -328,10 +374,33 @@ auto build_billboards(const FrameState& frame, const profile::SceneRule& rule, c
       bb.height_scale = sr->height_scale;
       bb.height *= bb.height_scale;
       bb.voxel = (sr->mode == profile::RenderMode::Voxel);
+      if(bb.voxel) {
+        bb.extrusion_depth = sr->extrusion_depth;
+        if(tile_written) {
+          bb.mask_width = 8u;
+          bb.mask_height = 8u;
+          bb.opaque_mask = decode_4bpp_opacity_mask(tile_bytes, attr);
+        }
+      }
     }
     billboards.push_back(bb);
   }
   return billboards;
+}
+
+auto build_tile_overrides(const profile::SceneRule& rule) -> std::vector<TileOverride> {
+  std::vector<TileOverride> overrides;
+  overrides.reserve(rule.tiles.size());
+  for(const auto& tr : rule.tiles) {
+    overrides.push_back(TileOverride{
+      tr.tile_hash,
+      tr.depth_bias,
+      tr.extrusion_depth,
+      tr.mode == profile::RenderMode::Voxel,
+      tr.mode == profile::RenderMode::Stock2D,
+    });
+  }
+  return overrides;
 }
 
 }  // namespace
@@ -346,6 +415,7 @@ Scene build_scene(const FrameState& frame, const std::optional<profile::Profile>
 
   Scene scene;
   scene.is_stock_2d = false;
+  scene.allow_color_math = matched->allow_color_math;
   scene.width = frame.width;
   scene.height = frame.height;
   scene.active_scene_id = matched->id;
@@ -363,6 +433,7 @@ Scene build_scene(const FrameState& frame, const std::optional<profile::Profile>
   };
   scene.planes = build_planes(*matched, ppu);
   scene.billboards = build_billboards(frame, *matched, ppu);
+  scene.tile_overrides = build_tile_overrides(*matched);
   scene.mode7 = build_mode7(*matched, ppu);
   return scene;
 }

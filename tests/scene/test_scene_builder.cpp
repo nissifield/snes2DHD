@@ -442,6 +442,194 @@ auto main() -> int {
     }
   }
 
+  // 9. Overlay flag propagates from LayerRule to Plane without affecting stock-2D fallback.
+  {
+    profile::Profile p;
+    p.game_id = "synthetic-overlay";
+    p.rom_sha256 = {std::string(64, '0')};
+    profile::SceneRule sr;
+    sr.id = "hud";
+    sr.layers = {
+      profile::LayerRule{0, profile::RenderMode::Flat, 0.5f, 15.0f, false},
+      profile::LayerRule{2, profile::RenderMode::Stock2D, -1.0f, 10.0f, true},
+    };
+    p.scenes = {sr};
+
+    FrameState frame;
+    const Scene hd = build_scene(frame, p);
+    check("overlay: !is_stock_2d", !hd.is_stock_2d);
+    check("overlay: 2 planes", hd.planes.size() == 2);
+    if(hd.planes.size() == 2) {
+      check("overlay: plane 0 non-overlay", hd.planes[0] == Plane{0, 0.5f, 15.0f, false, false});
+      check("overlay: plane 2 overlay propagated", hd.planes[1] == Plane{2, -1.0f, 10.0f, true, true});
+    }
+    const Scene stock = build_scene(frame, std::nullopt);
+    check("overlay: stock_2d parity unchanged", stock.is_stock_2d && stock.planes.size() == 1 && !stock.planes[0].overlay);
+  }
+
+  // 10. shadow_receiver flag propagates from LayerRule to Plane (default true, explicit false).
+  {
+    profile::Profile p;
+    p.game_id = "synthetic-shadow-receiver";
+    p.rom_sha256 = {std::string(64, '0')};
+    profile::SceneRule sr;
+    sr.id = "canopy";
+    sr.layers = {
+      profile::LayerRule{0, profile::RenderMode::Flat, 0.5f, 15.0f, false, true},
+      profile::LayerRule{1, profile::RenderMode::Flat, -0.5f, 0.0f, false, false},
+    };
+    p.scenes = {sr};
+
+    FrameState frame;
+    frame.reg_writes.push_back({0, 0x2c, 0x07});  // BG1..BG3 active; BG3 unconfigured fallback
+    const Scene hd = build_scene(frame, p);
+    check("shadow_receiver: !is_stock_2d", !hd.is_stock_2d);
+    check("shadow_receiver: 3 planes", hd.planes.size() == 3);
+    if(hd.planes.size() == 3) {
+      check("shadow_receiver: plane 0 receiver true", hd.planes[0] == Plane{0, 0.5f, 15.0f, false, false, true});
+      check("shadow_receiver: plane 1 receiver false", hd.planes[1] == Plane{1, -0.5f, 0.0f, false, false, false});
+      check("shadow_receiver: unconfigured plane 2 default true", hd.planes[2] == Plane{2, 0.0f, 0.0f, true, false, true});
+    }
+    const Scene stock = build_scene(frame, std::nullopt);
+    check("shadow_receiver: stock_2d parity unchanged", stock.is_stock_2d && stock.planes.size() == 1 && stock.planes[0].shadow_receiver);
+  }
+
+  // 11. Compound wram_match with bitmask + specificity ordering (2-cond beats 1-cond even when declared later).
+  {
+    const std::string json =
+        R"({"schema_version":1,"game_id":"synthetic-wram-specificity",)"
+        R"("rom_sha256":["0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"],)"
+        R"("scenes":[{"id":"default-fallback","layers":[{"layer":0,"mode":"flat"}]},)"
+        R"({"id":"crysta-exterior","wram_addr":1150,"wram_value":10,"layers":[{"layer":0,"mode":"flat","depth":-1.0}]},)"
+        R"({"id":"return-to-crysta","wram_match":[{"addr":1150,"value":10},{"addr":1732,"value":64,"mask":64}],)"
+        R"("layers":[{"layer":0,"mode":"voxel","depth":-3.0}]}]})";
+    const auto parsed = profile::parse_profile_json(json);
+    check("wram_match profile valid", parsed.profile.has_value());
+
+    FrameState frame;
+    frame.mem_writes.push_back({0, MemorySpace::Wram, 1150, 10});
+    frame.mem_writes.push_back({0, MemorySpace::Wram, 1732, 0x05});  // bit 6 clear -> falls back to crysta-exterior
+    check("wram_match: bit clear falls back to 1-cond rule",
+        build_scene(frame, parsed.profile).active_scene_id == "crysta-exterior");
+
+    frame.mem_writes.push_back({1, MemorySpace::Wram, 1732, 0x45});  // bit 6 set -> matches mask 0x40
+    const Scene story = build_scene(frame, parsed.profile);
+    check("wram_match: 2-cond story variant beats earlier 1-cond rule",
+        !story.is_stock_2d && story.active_scene_id == "return-to-crysta");
+
+    FrameState missing_flag;
+    missing_flag.mem_writes.push_back({0, MemorySpace::Wram, 1150, 10});  // 1732 missing -> 2-cond does not match
+    check("wram_match: missing WRAM addr does not match",
+        build_scene(missing_flag, parsed.profile).active_scene_id == "crysta-exterior");
+    check("wram_match: stock_2d parity unchanged", build_scene(frame, std::nullopt).is_stock_2d);
+  }
+
+  // 12. mode7_hdma_override propagates from SceneRule to Mode7GroundPlane (default false, stock_2d nullopt).
+  {
+    profile::Profile p;
+    p.game_id = "synthetic-mode7-hdma-override";
+    p.rom_sha256 = {std::string(64, '0')};
+    profile::SceneRule sr;
+    sr.id = "overworld";
+    sr.layers = {profile::LayerRule{0, profile::RenderMode::Flat, 0.0f, 30.0f}};
+    p.scenes = {sr};
+
+    FrameState frame;
+    frame.reg_writes.push_back({0, 0x05, 0x07});
+    const Scene def = build_scene(frame, p);
+    check("mode7_hdma_override: default false", def.mode7.has_value() && !def.mode7->hdma_override);
+
+    p.scenes[0].mode7_hdma_override = true;
+    const Scene enabled = build_scene(frame, p);
+    check("mode7_hdma_override: propagates true", enabled.mode7.has_value() && enabled.mode7->hdma_override);
+
+    const Scene stock = build_scene(frame, std::nullopt);
+    check("mode7_hdma_override: stock_2d has no mode7", stock.is_stock_2d && !stock.mode7.has_value());
+  }
+
+  // 13. allow_color_math propagates from SceneRule to Scene (default false, false when stock_2d).
+  {
+    profile::Profile p;
+    p.game_id = "synthetic-allow-color-math";
+    p.rom_sha256 = {std::string(64, '0')};
+    profile::SceneRule sr;
+    sr.id = "crysta";
+    p.scenes = {sr};
+
+    FrameState frame;
+    check("allow_color_math: default false", !build_scene(frame, p).allow_color_math);
+
+    p.scenes[0].allow_color_math = true;
+    const Scene enabled = build_scene(frame, p);
+    check("allow_color_math: propagates true", !enabled.is_stock_2d && enabled.allow_color_math);
+
+    const Scene stock = build_scene(frame, std::nullopt);
+    check("allow_color_math: stock_2d is false", stock.is_stock_2d && !stock.allow_color_math);
+  }
+
+  // 14. Voxel 4bpp opacity mask decoding (bitplanes 0..3 ORed, H/V flip) and extrusion_depth propagation.
+  {
+    std::array<std::uint8_t, 32> tile{};
+    tile[0] = 0x80u; tile[1] = 0x40u; tile[18] = 0x01u; tile[31] = 0x02u;  // (0,0), (1,0), (7,1), (6,7)
+    profile::Profile p{1, "voxel-mask", {std::string(64, '0')}, {}};
+    profile::SceneRule sr;
+    sr.id = "voxel-stage";
+    sr.sprites = {
+      {tools::hash_tile_bytes(tile), profile::RenderMode::Voxel, 0.25f, 1.0f, 0.18f},
+      {"05", profile::RenderMode::Voxel, 0.0f, 1.0f, 0.22f},
+    };
+    p.scenes = {sr};
+    FrameState frame;
+    write_vram_block(frame, 0x0020u, tile);
+    write_oam_entry(frame, 0, 16, 24, 0x01, 0x00);
+    write_oam_entry(frame, 1, 32, 24, 0x01, 0xc0);  // H+V flip
+    write_oam_entry(frame, 2, 48, 24, 0x05, 0x00);  // unwritten VRAM -> empty mask fallback
+    const Scene s = build_scene(frame, p);
+    check("voxel mask: 3 billboards", s.billboards.size() == 3);
+    if(s.billboards.size() == 3) {
+      const auto& b0 = s.billboards[0];
+      const auto& b1 = s.billboards[1];
+      const auto& b2 = s.billboards[2];
+      int count = 0;
+      for(auto v : b0.opaque_mask) count += v;
+      check("voxel mask: b0 4bpp OR + depth", b0.voxel && approx(b0.extrusion_depth, 0.18f)
+          && b0.mask_width == 8u && b0.mask_height == 8u && b0.opaque_mask.size() == 64u && count == 4
+          && b0.opaque_mask[0] == 1 && b0.opaque_mask[1] == 1 && b0.opaque_mask[15] == 1 && b0.opaque_mask[62] == 1);
+      check("voxel mask: b1 H+V flip", b1.opaque_mask.size() == 64u
+          && b1.opaque_mask[63] == 1 && b1.opaque_mask[62] == 1 && b1.opaque_mask[48] == 1 && b1.opaque_mask[1] == 1);
+      check("voxel mask: b2 unwritten VRAM fallback", b2.voxel && approx(b2.extrusion_depth, 0.22f)
+          && b2.opaque_mask.empty() && b2.mask_width == 0u && b2.mask_height == 0u);
+    }
+  }
+
+  // 15. BG tile_overrides propagation and stock_2d empty parity.
+  {
+    const std::string h1(64, 'a'), h2(64, 'b'), h3(64, 'c');
+    profile::Profile p{1, "tile-overrides", {std::string(64, '0')}, {}};
+    profile::SceneRule sr;
+    sr.id = "crysta-tiles";
+    sr.has_selector = true;
+    sr.wram_addr = 1150;
+    sr.wram_value = 10;
+    sr.tiles = {
+      {h1, profile::RenderMode::Voxel, -0.15f, 0.45f},
+      {h2, profile::RenderMode::Flat, 0.1f, 0.0f},
+      {h3, profile::RenderMode::Stock2D, 0.0f, 0.0f},
+    };
+    p.scenes = {sr};
+    FrameState matched_frame;
+    matched_frame.mem_writes.push_back({0, MemorySpace::Wram, 1150, 10});
+    const Scene hd = build_scene(matched_frame, p);
+    check("tile_overrides: 3 entries propagated", !hd.is_stock_2d && hd.tile_overrides.size() == 3u
+        && hd.tile_overrides[0] == TileOverride{h1, -0.15f, 0.45f, true, false}
+        && hd.tile_overrides[1] == TileOverride{h2, 0.1f, 0.0f, false, false}
+        && hd.tile_overrides[2] == TileOverride{h3, 0.0f, 0.0f, false, true});
+    const Scene stock_no_profile = build_scene(matched_frame, std::nullopt);
+    const Scene stock_unmatched = build_scene(FrameState{}, p);
+    check("tile_overrides: stock_2d empty parity", stock_no_profile.is_stock_2d && stock_no_profile.tile_overrides.empty()
+        && stock_unmatched.is_stock_2d && stock_unmatched.tile_overrides.empty());
+  }
+
   if(failures) {
     std::fprintf(stderr, "scene_builder: %d failure(s)\n", failures);
     return 1;

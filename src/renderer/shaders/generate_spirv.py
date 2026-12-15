@@ -23,6 +23,7 @@ def main() -> None:
         for name, filename in (
             ("SceneVertex", "preview_scene.vert"),
             ("SceneFragment", "preview_scene.frag"),
+            ("BloomFragment", "preview_bloom.frag"),
             ("PostVertex", "preview_post.vert"),
             ("PostFragment", "preview_post.frag"),
         ):

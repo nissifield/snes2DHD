@@ -246,6 +246,32 @@ auto main() -> int {
     validate_mesh_invariants("64x64 checker: invariants", a);
   }
 
+  // 7. VoxelMeshCache: hit/miss counting, deterministic equality, depth keying, bounded eviction, clear.
+  {
+    const std::array<std::uint8_t, 4> mask2x2{1u, 1u, 1u, 0u};
+    const VoxelMesh ref_d1 = extrude_voxel_grid(mask2x2, 2u, 2u, 0.25f);
+    const VoxelMesh ref_d2 = extrude_voxel_grid(mask2x2, 2u, 2u, 0.75f);
+
+    VoxelMeshCache cache(2u);
+    const VoxelMesh& m1 = cache.get_or_build("tile_a", mask2x2, 2u, 2u, 0.25f);
+    check("cache: first lookup miss + exact match", m1 == ref_d1 && cache.size() == 1u && cache.hits() == 0u && cache.misses() == 1u);
+
+    const VoxelMesh& m2 = cache.get_or_build("tile_a", mask2x2, 2u, 2u, 0.25f);
+    check("cache: repeat lookup hit + same address", &m2 == &m1 && cache.size() == 1u && cache.hits() == 1u && cache.misses() == 1u);
+
+    const VoxelMesh& m3 = cache.get_or_build("tile_a", mask2x2, 2u, 2u, 0.75f);
+    check("cache: different extrusion_depth is distinct miss", m3 == ref_d2 && !(m3 == ref_d1) && cache.size() == 2u && cache.hits() == 1u && cache.misses() == 2u);
+
+    // Inserting a 3rd entry evicts the oldest ("tile_a" @ 0.25f) so capacity stays bounded at 2.
+    (void)cache.get_or_build("tile_b", mask2x2, 2u, 2u, 0.25f);
+    check("cache: bounded capacity holds at 2", cache.size() == 2u && cache.misses() == 3u);
+    (void)cache.get_or_build("tile_a", mask2x2, 2u, 2u, 0.25f);
+    check("cache: evicted entry rebuilds as miss", cache.size() == 2u && cache.misses() == 4u && cache.hits() == 1u);
+
+    cache.clear();
+    check("cache: clear resets size/hits/misses", cache.size() == 0u && cache.hits() == 0u && cache.misses() == 0u);
+  }
+
   if(failures) {
     std::fprintf(stderr, "voxel_mesh: %d failure(s)\n", failures);
     return 1;
