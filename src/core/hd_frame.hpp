@@ -21,11 +21,19 @@ struct HdBgLayout {
   std::uint8_t mode = 0xff;  // 0=2bpp, 1=4bpp, 2=8bpp, 0xff=inactive/other
 };
 
+struct HdSpriteBox {
+  std::uint16_t left = 0xffffu;
+  std::uint16_t top = 0xffffu;
+  std::uint16_t right = 0;
+  std::uint16_t bottom = 0;
+};
+
 struct HdFrame {
   std::uint16_t width = 0, height = 0;
   // Row-major 0xAARRGGBB at native SNES resolution. Alpha zero is transparent.
   std::array<std::vector<std::uint32_t>, 4> backgrounds;
-  std::vector<std::uint32_t> sprites;  // Alpha is the owning OAM index plus one.
+  std::vector<std::uint32_t> sprites;  // Alpha is the owning OAM index plus one (BG-occluded pixels masked out).
+  std::array<HdSpriteBox, 128> sprite_boxes{};  // Unoccluded per-OAM bounds before BG priority masking.
   std::vector<std::uint32_t> backdrop;
   std::vector<std::uint32_t> mode7_map;  // Unprojected 1024 × 1024 texture when mode7 is true.
   std::array<HdBgLayout, 4> bg_layouts{};

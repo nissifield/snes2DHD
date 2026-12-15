@@ -549,6 +549,20 @@ int check_adjacent_character_clustering() {
     return fail("overlapped NPC head and clipped shoulder must stay attached to NPC's own legs");
   if(n_leg->vertices[0].z == p_legs->vertices[0].z)
     return fail("overlapped NPC must not snap onto player's depth plane");
+
+  // Also test BG-occluded boots (e.g. player behind a well roof): sprite_boxes keeps the unoccluded
+  // foot plane steady while suppressing the ground shadow so no shadow draws on top of the roof.
+  std::fill(frame.sprites.begin(), frame.sprites.end(), 0u);
+  frame.sprite_boxes = {};
+  fill_sprite(1, 60, 50, 76, 58);  // Only head visible above roof (y=[50..58])
+  frame.sprite_boxes[0] = {60, 50, 76, 66};  // Head unoccluded box
+  frame.sprite_boxes[1] = {60, 66, 76, 82};  // Boots completely occluded behind roof (not in frame.sprites)
+  const auto occluded_preview = detail::make_hd_preview(frame, scene::build_scene(state, profile), 4.0f / 3.0f);
+  const auto* occ_head = sprite_draw(occluded_preview, 1);
+  if(!occ_head) return fail("expected visible head draw when boots are BG-occluded");
+  for(const auto& d : occluded_preview.draws) {
+    if(d.shadow) return fail("must not draw contact shadow on roof when boots are BG-occluded");
+  }
   std::puts("hd_preview: adjacent_character_clustering=ok");
   return 0;
 }

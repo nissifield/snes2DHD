@@ -393,12 +393,58 @@ HdPreview make_hd_preview(const HdFrame& frame, const scene::Scene& scene, float
   // Group tightly touching non-voxel OAM pieces of the same character into unified clusters so
   // multi-OAM characters (head + torso + legs) share one ground-contact plane and one soft shadow,
   // without ever merging two distinct nearby characters when the player walks next to an NPC.
+  // Clustering uses unoccluded hardware OAM bounds (when available) so walking behind a well roof,
+  // tree canopy, or table never shifts a character's vertical anchor or projects a shadow on the roof.
   std::vector<int> cluster_root(surfaces.size(), -1);
-  std::vector<Bounds> cluster_bounds(surfaces.size());
-  std::vector<bool> cluster_shadow_emitted(surfaces.size(), false);
+  std::vector<Bounds> cluster_bounds;
+  std::vector<int> cluster_vis_bottom;
+  std::vector<bool> cluster_shadow_emitted;
   if(has_tilted_ground) {
-    std::vector<int> parent(surfaces.size());
+    struct ClusterNode {
+      Bounds box;
+      unsigned tag = 0;
+      float depth = 0.0f;
+      renderer::PreviewBlend blend = renderer::PreviewBlend::Normal;
+      int surface_idx = -1;
+      int vis_bottom = -1;
+    };
+    std::vector<ClusterNode> nodes;
+    std::array<bool, 128> tag_present{};
+    for(std::size_t a = 0; a < surfaces.size(); ++a) {
+      if(surfaces[a].tag == 0 || surfaces[a].voxel) continue;
+      const unsigned t = surfaces[a].tag;
+      tag_present[t - 1u] = true;
+      Bounds b = surfaces[a].bounds;
+      const auto& ub = frame.sprite_boxes[t - 1u];
+      if(ub.left < ub.right && ub.top < ub.bottom) {
+        b = {static_cast<int>(ub.left), static_cast<int>(ub.top),
+             static_cast<int>(ub.right), static_cast<int>(ub.bottom)};
+      }
+      nodes.push_back({b, t, surfaces[a].depth, surfaces[a].blend, static_cast<int>(a), surfaces[a].bounds.bottom});
+    }
+    // Include fully BG-occluded OAM pieces (e.g. boots hidden behind a well roof or table) so the
+    // visible upper body stays anchored to its true unoccluded foot plane without shifting.
+    const auto sprite_blend_default = scene.allow_color_math
+        ? to_preview_blend(frame.layer_blend[4]) : renderer::PreviewBlend::Normal;
+    for(std::size_t i = 0; i < frame.sprite_boxes.size(); ++i) {
+      if(tag_present[i]) continue;
+      const auto& ub = frame.sprite_boxes[i];
+      if(ub.left >= ub.right || ub.top >= ub.bottom) continue;
+      const Bounds b{static_cast<int>(ub.left), static_cast<int>(ub.top),
+                     static_cast<int>(ub.right), static_cast<int>(ub.bottom)};
+      nodes.push_back({b, static_cast<unsigned>(i + 1u), 0.0f, sprite_blend_default, -1, -1});
+    }
+
+    const std::size_t n = nodes.size();
+    std::vector<int> parent(n);
     std::iota(parent.begin(), parent.end(), 0);
+    cluster_bounds.resize(n);
+    cluster_vis_bottom.assign(n, -1);
+    cluster_shadow_emitted.assign(n, false);
+    for(std::size_t i = 0; i < n; ++i) {
+      cluster_bounds[i] = nodes[i].box;
+      cluster_vis_bottom[i] = nodes[i].vis_bottom;
+    }
     auto find_root = [&](auto& self, int x) -> int {
       return parent[x] == x ? x : (parent[x] = self(self, parent[x]));
     };
@@ -418,31 +464,25 @@ HdPreview make_hd_preview(const HdFrame& frame, const scene::Scene& scene, float
       }
       return true;
     };
-    for(std::size_t a = 0; a < surfaces.size(); ++a) {
-      if(surfaces[a].tag == 0 || surfaces[a].voxel) continue;
-      cluster_bounds[a] = surfaces[a].bounds;
-    }
     struct MergeCandidate {
       int score;
       std::size_t a;
       std::size_t b;
     };
     std::vector<MergeCandidate> candidates;
-    for(std::size_t a = 0; a < surfaces.size(); ++a) {
-      if(surfaces[a].tag == 0 || surfaces[a].voxel) continue;
-      const auto& ba = surfaces[a].bounds;
+    for(std::size_t a = 0; a < n; ++a) {
+      const auto& ba = nodes[a].box;
       const int cxa = ba.left + ba.right;
       const int ha = ba.bottom - ba.top;
-      for(std::size_t b = a + 1; b < surfaces.size(); ++b) {
-        if(surfaces[b].tag == 0 || surfaces[b].voxel) continue;
-        if(surfaces[a].depth != surfaces[b].depth || surfaces[a].blend != surfaces[b].blend) continue;
-        const auto& bb = surfaces[b].bounds;
+      for(std::size_t b = a + 1; b < n; ++b) {
+        if(nodes[a].depth != nodes[b].depth || nodes[a].blend != nodes[b].blend) continue;
+        const auto& bb = nodes[b].box;
         if(!can_merge(ba, bb)) continue;
         const int cxb = bb.left + bb.right;
         const int hb = bb.bottom - bb.top;
         const int u_w = std::max(ba.right, bb.right) - std::min(ba.left, bb.left);
         const int u_h = std::max(ba.bottom, bb.bottom) - std::min(ba.top, bb.top);
-        const int tag_gap = std::abs(static_cast<int>(surfaces[a].tag) - static_cast<int>(surfaces[b].tag));
+        const int tag_gap = std::abs(static_cast<int>(nodes[a].tag) - static_cast<int>(nodes[b].tag));
         // Strongly prefer contiguous OAM slots (same SNES metasprite) and small boot/accent pieces
         // vertically contained inside a character's leg/torso box so nearby characters never steal pieces.
         const bool v_contained = (u_h == std::max(ha, hb)) && (std::min(ha, hb) <= 6);
@@ -461,11 +501,13 @@ HdPreview make_hd_preview(const HdFrame& frame, const scene::Scene& scene, float
         cluster_bounds[ra].top = std::min(cluster_bounds[ra].top, cluster_bounds[rb].top);
         cluster_bounds[ra].right = std::max(cluster_bounds[ra].right, cluster_bounds[rb].right);
         cluster_bounds[ra].bottom = std::max(cluster_bounds[ra].bottom, cluster_bounds[rb].bottom);
+        cluster_vis_bottom[ra] = std::max(cluster_vis_bottom[ra], cluster_vis_bottom[rb]);
       }
     }
-    for(std::size_t a = 0; a < surfaces.size(); ++a) {
-      if(surfaces[a].tag == 0 || surfaces[a].voxel) continue;
-      cluster_root[a] = find_root(find_root, static_cast<int>(a));
+    for(std::size_t i = 0; i < n; ++i) {
+      if(nodes[i].surface_idx >= 0) {
+        cluster_root[static_cast<std::size_t>(nodes[i].surface_idx)] = find_root(find_root, static_cast<int>(i));
+      }
     }
   }
 
@@ -550,8 +592,12 @@ HdPreview make_hd_preview(const HdFrame& frame, const scene::Scene& scene, float
       const float y_feet = cluster_y_bot * gt_cos;
       const float z_feet = -ground_depth - cluster_y_bot * gt_sin + 0.012f - surface.depth;
 
-      if(!cluster_shadow_emitted[root]) {
+      if(cluster_root[i] >= 0 && !cluster_shadow_emitted[root]) {
         cluster_shadow_emitted[root] = true;
+        // Only draw a floor contact shadow when the character's feet are actually unoccluded
+        // (avoids projecting a fake shadow onto a well roof or tablecloth when standing behind it).
+        const bool feet_visible = cluster_vis_bottom[root] >= cb.bottom - 3;
+        if(feet_visible) {
         const float cx0 = ((static_cast<float>(cb.left) / static_cast<float>(width)) * 2.0f - 1.0f) * aspect;
         const float cx1 = ((static_cast<float>(cb.right) / static_cast<float>(width)) * 2.0f - 1.0f) * aspect;
         const float cw = cx1 - cx0;
@@ -578,13 +624,16 @@ HdPreview make_hd_preview(const HdFrame& frame, const scene::Scene& scene, float
             {sx0 + x_shear, yt_plane * gt_cos, -ground_depth - yt_plane * gt_sin + 0.002f, 0.0f, 0.0f, 0.0f, 0.0f, -1.0f},
         }};
         preview.draws.push_back(std::move(shadow));
+        }
       }
 
-      // Stand all pieces of the character cluster upright in one shared vertical plane.
+      // Stand all pieces of the character cluster upright in one shared vertical plane, matching
+      // the tilted ground's vertical scale (gt_cos) so characters stay proportional to doorways
+      // and meet BG occlusion seams (well roofs, tables, canopies) cleanly without vertical gaps.
       // Sprites already carry PPU-exact BG occlusion and sort after ground + BG extrusions,
       // so keeping depth_tested=false prevents 3D doorways/trees from slicing characters or banners.
-      const float dy0 = piece_y_bot - cluster_y_bot;
-      const float dy1 = piece_y_top - cluster_y_bot;
+      const float dy0 = (piece_y_bot - cluster_y_bot) * gt_cos;
+      const float dy1 = (piece_y_top - cluster_y_bot) * gt_cos;
       draw.depth_tested = false;
       draw.vertices[0].y = y_feet + dy0;
       draw.vertices[0].z = z_feet;

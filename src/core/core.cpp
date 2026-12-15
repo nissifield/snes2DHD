@@ -241,6 +241,7 @@ auto capture_hd_scanline(void* context, const CapturePPU& ppu) -> void {
     const std::size_t size = HdWidth * height;
     for(auto& layer : frame.backgrounds) layer.resize(size);
     frame.sprites.resize(size);
+    frame.sprite_boxes = {};
     frame.backdrop.resize(size);
     platform.tap.begin_frame(platform.frame_index, frame.width, frame.height);
   }
@@ -333,8 +334,20 @@ auto capture_hd_scanline(void* context, const CapturePPU& ppu) -> void {
       }
     }
     const auto owner = capture.spriteOwner[x];
-    frame.sprites[offset] = visible && owner ? (static_cast<std::uint32_t>(owner) << 24) | colors[capture.sprites[x]] : 0u;
-    if(visible && owner) platform.hd_sprite_seen[owner - 1u] = true;
+    if(visible && owner) {
+      auto& box = frame.sprite_boxes[owner - 1u];
+      box.left = std::min(box.left, static_cast<std::uint16_t>(x));
+      box.top = std::min(box.top, static_cast<std::uint16_t>(y));
+      box.right = std::max(box.right, static_cast<std::uint16_t>(x + 1u));
+      box.bottom = std::max(box.bottom, static_cast<std::uint16_t>(y + 1u));
+    }
+    const bool blend_over_sprite = !blank && ppu.dac.windowBelow[x]
+        && ppu.dac.io.colorEnable[source] && ppu.dac.io.blendMode != 0
+        && (below.source == CapturePPU::Source::OBJ1 || below.source == CapturePPU::Source::OBJ2);
+    const bool bg_occludes_sprite = source < 4u && !blend_over_sprite;
+    const bool sprite_visible = visible && owner && !bg_occludes_sprite;
+    frame.sprites[offset] = sprite_visible ? (static_cast<std::uint32_t>(owner) << 24) | colors[capture.sprites[x]] : 0u;
+    if(sprite_visible) platform.hd_sprite_seen[owner - 1u] = true;
   }
 }
 
@@ -349,6 +362,7 @@ auto finish_hd_frame(HeadlessPlatform& platform) -> void {
     frame.mode7_start_line = 0;
     frame.mode7_map.clear();
     frame.bg_layouts = {};
+    frame.sprite_boxes = {};
     frame.vram.clear();
     platform.tap.begin_frame(platform.frame_index, frame.width, frame.height);
     return;
