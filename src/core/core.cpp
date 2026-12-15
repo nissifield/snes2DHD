@@ -160,8 +160,12 @@ auto capture_hd_scene(HeadlessPlatform& platform, const CapturePPU& ppu, unsigne
   write(0x2101, platform.hd_obsel);
   write(0x2105, ppu.io.bgMode);
   // Union TM across horizon-split transitions so upper non-Mode 7 sky layers remain enabled.
-  const auto tm = static_cast<std::uint8_t>((ppu.obj.io.aboveEnable << 4) | (ppu.bg4.io.aboveEnable << 3)
-      | (ppu.bg3.io.aboveEnable << 2) | (ppu.bg2.io.aboveEnable << 1) | ppu.bg1.io.aboveEnable);
+  const bool sub_math = ppu.dac.io.blendMode != 0;
+  const auto tm = static_cast<std::uint8_t>((ppu.obj.io.aboveEnable << 4)
+      | ((ppu.bg4.io.aboveEnable || (sub_math && ppu.bg4.io.belowEnable)) << 3)
+      | ((ppu.bg3.io.aboveEnable || (sub_math && ppu.bg3.io.belowEnable)) << 2)
+      | ((ppu.bg2.io.aboveEnable || (sub_math && ppu.bg2.io.belowEnable)) << 1)
+      | (ppu.bg1.io.aboveEnable || (sub_math && ppu.bg1.io.belowEnable)));
   platform.hd_tm |= tm;
   write(0x212c, platform.hd_tm);
   if(mode7) {
@@ -295,19 +299,38 @@ auto capture_hd_scanline(void* context, const CapturePPU& ppu) -> void {
   const HdBlendMode scanline_blend = ppu.dac.io.colorMode
       ? (ppu.dac.io.colorHalve ? HdBlendMode::SubHalf : HdBlendMode::Sub)
       : (ppu.dac.io.colorHalve ? HdBlendMode::AddHalf : HdBlendMode::Add);
+  const std::array<bool, 4> bg_above{
+      static_cast<bool>(ppu.bg1.io.aboveEnable), static_cast<bool>(ppu.bg2.io.aboveEnable),
+      static_cast<bool>(ppu.bg3.io.aboveEnable), static_cast<bool>(ppu.bg4.io.aboveEnable),
+  };
   for(unsigned x = 0; x < HdWidth; ++x) {
     const unsigned offset = y * HdWidth + x;
     const bool visible = !blank && ppu.dac.windowAbove[x];
     const auto source = ppu.dac.above[x].source;
+    const auto& below = ppu.dac.below[x];
+    const bool subscreen_bg = ppu.dac.io.blendMode != 0 && below.source < 4u
+        && !bg_above[below.source] && below.priority != 0;
     if(!blank && ppu.dac.windowBelow[x] && ppu.dac.io.colorEnable[source]) {
       frame.color_math_used = true;
-      if(source < 4u) frame.layer_blend[source] = scanline_blend;
-      else if(source == CapturePPU::Source::OBJ2) frame.layer_blend[4] = scanline_blend;
+      if(subscreen_bg) {
+        // Subscreen-only translucent BG (e.g. Crysta floating clouds/rings): keep main-screen
+        // ground and sprites opaque and composite the subscreen BG with the active blend mode.
+        frame.layer_blend[below.source] = scanline_blend;
+        frame.priorities[below.source] = std::max(frame.priorities[below.source], 12u);
+      } else if(below.source < 4u && bg_above[below.source] && source < 4u) {
+        frame.layer_blend[source] = scanline_blend;
+      } else if(source == CapturePPU::Source::OBJ2 && below.source < 4u && bg_above[below.source]) {
+        frame.layer_blend[4] = scanline_blend;
+      }
     }
     frame.backdrop[offset] = visible ? backdrop : 0xff000000u;
     for(unsigned layer = 0; layer < frame.backgrounds.size(); ++layer) {
-      const auto color = capture.backgrounds[layer][x];
-      frame.backgrounds[layer][offset] = visible && (color & 0x8000u) ? (0xff000000u | colors[color & 0x7fffu]) : 0u;
+      if(subscreen_bg && layer == below.source) {
+        frame.backgrounds[layer][offset] = visible ? (0xff000000u | colors[below.color & 0x7fffu]) : 0u;
+      } else {
+        const auto color = capture.backgrounds[layer][x];
+        frame.backgrounds[layer][offset] = visible && (color & 0x8000u) ? (0xff000000u | colors[color & 0x7fffu]) : 0u;
+      }
     }
     const auto owner = capture.spriteOwner[x];
     frame.sprites[offset] = visible && owner ? (static_cast<std::uint32_t>(owner) << 24) | colors[capture.sprites[x]] : 0u;

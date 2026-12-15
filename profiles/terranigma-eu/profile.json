@@ -8,16 +8,16 @@
   "presets": {
     "biome_underworld_village": {
       "camera": {
-        "fov_deg": 46,
-        "pitch_deg": 10,
-        "distance": 1.88
+        "fov_deg": 44,
+        "pitch_deg": 8,
+        "distance": 2.18
       },
       "light": {
-        "ambient": 0.62,
+        "ambient": 0.54,
         "dir_x": -0.35,
         "dir_y": -0.75,
         "dir_z": -0.55,
-        "bloom": 0.62,
+        "bloom": 0.46,
         "dof": 0.42
       },
       "allow_color_math": true,
@@ -25,21 +25,538 @@
         {
           "layer": 0,
           "mode": "flat",
-          "depth": 0.02,
-          "tilt_deg": 34,
-          "shadow_receiver": true
+          "depth": -0.14,
+          "tilt_deg": 24,
+          "shadow_receiver": false
         },
         {
           "layer": 1,
           "mode": "flat",
           "depth": 0.04,
-          "tilt_deg": 34,
+          "tilt_deg": 28,
           "shadow_receiver": true
         },
         {
           "layer": 2,
           "mode": "stock2d",
           "overlay": true
+        }
+      ],
+      "tiles": [
+        {
+          "tile_hash": "40377a5af1edee51870303287d8930ed332bb5cba9c7ee2e2c48b283dd2d647d",
+          "mode": "voxel",
+          "extrusion_depth": 0.14
+        },
+        {
+          "tile_hash": "f9514098122d459ad8c59f934956b3984f82953916ad6b9a9dd527787c31f151",
+          "mode": "voxel",
+          "extrusion_depth": 0.14
+        },
+        {
+          "tile_hash": "a2353a1c0affb53580ca7dea67c7f6968bc1c6a01e5053a51ff26ee74ff212b4",
+          "mode": "voxel",
+          "extrusion_depth": 0.14
+        },
+        {
+          "tile_hash": "7a4a76491b8de5c838d376f31df3de7e249e440d2ec1a2f205df43b01ee53b58",
+          "mode": "voxel",
+          "extrusion_depth": 0.14
+        },
+        {
+          "tile_hash": "4ed8f8858a96f4638fbed3ebc37a5359a80e5a8eb85cbdb9a476a85db31e1bbf",
+          "mode": "voxel",
+          "extrusion_depth": 0.14
+        },
+        {
+          "tile_hash": "426790b9658ced1a8c252896c3db84b062bd4607ebdbceb3fb7f9d374cb82c01",
+          "mode": "voxel",
+          "extrusion_depth": 0.14
+        },
+        {
+          "tile_hash": "364483302dce3ccee6716e3fdb2a4f98676f261a47a3c00ff0cf844e80a0654a",
+          "mode": "voxel",
+          "extrusion_depth": 0.14
+        },
+        {
+          "tile_hash": "b9d629383de1b1eaab6e2ecdb14cec85bdd56b6331a8210bfc9ecc12a8c711ad",
+          "mode": "voxel",
+          "extrusion_depth": 0.14
+        },
+        {
+          "tile_hash": "037ac824e550fb92f05b2c120b30070767ed6334bc88663b2bdca18e98554334",
+          "mode": "voxel",
+          "extrusion_depth": 0.14
+        },
+        {
+          "tile_hash": "f729b2eb59624e472e6777772a64f79a3ed0f0e93783ef7dcb11c987e19a1d35",
+          "mode": "voxel",
+          "extrusion_depth": 0.14
+        },
+        {
+          "tile_hash": "84b9e9848dabfc1cdd96ed446b85e6f96d1ebb6620d22fd8c477d9e1852aa98a",
+          "mode": "voxel",
+          "extrusion_depth": 0.14
+        },
+        {
+          "tile_hash": "45b918d2dbea53cb1d6331425d406c91f8cb584d9335fb995cc4843b57f6ece9",
+          "mode": "voxel",
+          "extrusion_depth": 0.14
+        },
+        {
+          "tile_hash": "f6040c6d4f20fb9e84d8a468d453829733cfc8cdeaaecdd2b4426322901f637a",
+          "mode": "voxel",
+          "extrusion_depth": 0.14
+        },
+        {
+          "tile_hash": "1cb418a07020b977f55d6ac91b8251641db2896eec6cbf5af42d68c54b183d6a",
+          "mode": "voxel",
+          "extrusion_depth": 0.14
+        },
+        {
+          "tile_hash": "7c3762a02fb2d49ddd71b2bf6ea691932a75a26307a3371ba7b3c4255d449aac",
+          "mode": "voxel",
+          "extrusion_depth": 0.14
+        },
+        {
+          "tile_hash": "b1dbefcd97d3a80f6f7e3020988d1dca7583de32e5ac30de9cf95437ee970a32",
+          "mode": "voxel",
+          "extrusion_depth": 0.14
+        },
+        {
+          "tile_hash": "8dce73fa5fd045ac8bb4f7bb22e4eee4fee9889340ae5c1086ba6a793246ed83",
+          "mode": "voxel",
+          "extrusion_depth": 0.14
+        },
+        {
+          "tile_hash": "51fe17c3712c6da8cdcde45d05030f674dbd828b0f189640f6f7eb4174c56ea4",
+          "mode": "voxel",
+          "extrusion_depth": 0.14
+        },
+        {
+          "tile_hash": "b9925674916a41ed9d748221f9ea9ab99e1faac3390664690a849a125c02acd8",
+          "mode": "voxel",
+          "extrusion_depth": 0.14
+        },
+        {
+          "tile_hash": "f7cee29a6d6bbe2b7a1f5c503e8c77725862700a00bf54d010ba2de67cdcfaaa",
+          "mode": "voxel",
+          "extrusion_depth": 0.14
+        },
+        {
+          "tile_hash": "64acdd06819ff11ae4bf76069533a6c428fd09f89a913c840d0ec315b729a5f8",
+          "mode": "voxel",
+          "extrusion_depth": 0.14
+        },
+        {
+          "tile_hash": "f05bcee1366c9fe6dc4b5cf001963a8271aa2f4b08fd3cf58cdbc15c5ca2b159",
+          "mode": "voxel",
+          "extrusion_depth": 0.14
+        },
+        {
+          "tile_hash": "941ab200fab5197aa97324008026eb6412128f0e0dbaf29314c51a1a5a7d0404",
+          "mode": "voxel",
+          "extrusion_depth": 0.14
+        },
+        {
+          "tile_hash": "7e68df8186b538ad73dc5950b48233dfef1ff1869533c72971077b02f3e265b2",
+          "mode": "voxel",
+          "extrusion_depth": 0.14
+        },
+        {
+          "tile_hash": "87ebff4498aaab68b72ae93db22f7fda47cc9e3e2214d8f90f2a585a9f5be8b1",
+          "mode": "voxel",
+          "extrusion_depth": 0.14
+        },
+        {
+          "tile_hash": "7a7545ef81df1026d0007c61d18a0877ab47b8b535298eccbc3df9fe855cfea9",
+          "mode": "voxel",
+          "extrusion_depth": 0.14
+        },
+        {
+          "tile_hash": "86c853be97a14ab387af61816126cbe3120bee9178aae46257db1913c8f6db92",
+          "mode": "voxel",
+          "extrusion_depth": 0.14
+        },
+        {
+          "tile_hash": "d32e144be1446808483460baaaf3faaeaf9b2fb113789da3dabcfebd2ca6e374",
+          "mode": "voxel",
+          "extrusion_depth": 0.14
+        },
+        {
+          "tile_hash": "03925431a3cc469e301fbe2c914d376d176c181e30d26d8c5f16b097b2e19688",
+          "mode": "voxel",
+          "extrusion_depth": 0.14
+        },
+        {
+          "tile_hash": "049f5ca59dba527fd22fc264efc76c18a60c604226531264c268af580eab208a",
+          "mode": "voxel",
+          "extrusion_depth": 0.14
+        },
+        {
+          "tile_hash": "25bc9b79fcd166538cec47f886a3a265547a62290349a0b19393841e35274b68",
+          "mode": "voxel",
+          "extrusion_depth": 0.14
+        },
+        {
+          "tile_hash": "f895434ad23adec4bbcd1c912a427b6e9403d5a475da6112414a37087982063d",
+          "mode": "voxel",
+          "extrusion_depth": 0.1
+        },
+        {
+          "tile_hash": "e85b79a00a7dc2299cee4cceeebbea46c15b17759fff39def40ddbb25bb50f4e",
+          "mode": "voxel",
+          "extrusion_depth": 0.1
+        },
+        {
+          "tile_hash": "4433a5069c90c2844443f39d821e6aba3df5cb1a093347d51cf5563f22bde44b",
+          "mode": "voxel",
+          "extrusion_depth": 0.1
+        },
+        {
+          "tile_hash": "99ee9083b2cf3fa5e0b128c24c13a81bc856a516caebad08f32ea55af098d86d",
+          "mode": "voxel",
+          "extrusion_depth": 0.1
+        },
+        {
+          "tile_hash": "b68e20bd48d0ed72aaa0206cc67f514acc4cd586b27d8859fa5c7cf5a1273bea",
+          "mode": "voxel",
+          "extrusion_depth": 0.1
+        },
+        {
+          "tile_hash": "39dec5edac6380e92a9d86c36c982bfd60507c24cfe8c739020f335c7f84d724",
+          "mode": "voxel",
+          "extrusion_depth": 0.1
+        },
+        {
+          "tile_hash": "7689667a12b846212c47611b7c5ee08b6410f261caa8b35c2eb4e3127af89357",
+          "mode": "voxel",
+          "extrusion_depth": 0.1
+        },
+        {
+          "tile_hash": "0fc84dde302748c1d7d3cd2ac4589c81d7aaf21b409d0e495e8e672ffa3e509c",
+          "mode": "voxel",
+          "extrusion_depth": 0.1
+        },
+        {
+          "tile_hash": "02f6542043b7bb4ab3252d481309f72c01e15097af42ab0007d16e6ca233069a",
+          "mode": "voxel",
+          "extrusion_depth": 0.1
+        },
+        {
+          "tile_hash": "f7bdcd813961c01f6da4bfa921de0335c91d02dabf5de921f77b069bf4f3c662",
+          "mode": "voxel",
+          "extrusion_depth": 0.1
+        },
+        {
+          "tile_hash": "7d3b8167511e5a00ef706a8a8147a154961d48439bf9a7c8ecafbeeecad41041",
+          "mode": "voxel",
+          "extrusion_depth": 0.1
+        },
+        {
+          "tile_hash": "00d30819ae5680497d65a0ba233d47f21d0c31de4798ff59f8892f4f76b14672",
+          "mode": "voxel",
+          "extrusion_depth": 0.1
+        },
+        {
+          "tile_hash": "204a4438b5738386d0dd1667b45baec50c75ed362df3849cca0ae0ff84e9755d",
+          "mode": "voxel",
+          "extrusion_depth": 0.1
+        },
+        {
+          "tile_hash": "59a98e0fdaf0e72eec9bd660fe5288174006e64bbe67131916d7f4da768abede",
+          "mode": "voxel",
+          "extrusion_depth": 0.1
+        },
+        {
+          "tile_hash": "1e1dfdef96520a57af700c51573b353c64d774e4a70e90e54a836e31825957c8",
+          "mode": "voxel",
+          "extrusion_depth": 0.1
+        },
+        {
+          "tile_hash": "e31524fe05a4aa718a3696bd91284169202d22f926772d783d08bb39e58aa755",
+          "mode": "voxel",
+          "extrusion_depth": 0.1
+        },
+        {
+          "tile_hash": "3f5dc0f378c53aa54d3e41a04b6284907632b0824d3dd993a0463dc3ab1fe909",
+          "mode": "voxel",
+          "extrusion_depth": 0.1
+        },
+        {
+          "tile_hash": "3a315b92f252f103288f0832062fbc59039af10850e5e2aa68601e8c5f51eb70",
+          "mode": "voxel",
+          "extrusion_depth": 0.1
+        },
+        {
+          "tile_hash": "a5956ad19b16e216731c1f32e3b5021d62a3fafcd7c6c2437148d43526bda76f",
+          "mode": "voxel",
+          "extrusion_depth": 0.1
+        },
+        {
+          "tile_hash": "9ca8e158389d5cd026e4a8fbeb3b55b1dd314ddde2949c4520dd87921552d51c",
+          "mode": "voxel",
+          "extrusion_depth": 0.1
+        },
+        {
+          "tile_hash": "027f9c7d9f389564d0d8d29fbaa10081243dc9e7840d743c8bb4e41cf3f7018f",
+          "mode": "voxel",
+          "extrusion_depth": 0.1
+        },
+        {
+          "tile_hash": "7628cff9b02140aa95532058ca206c15ebbfe11aa7b4ce81bfb014fa55ec7ae1",
+          "mode": "voxel",
+          "extrusion_depth": 0.1
+        },
+        {
+          "tile_hash": "3a8b8c2d9c098038adb74601007e5c700e24d63282012834e1740d9dda81780a",
+          "mode": "voxel",
+          "extrusion_depth": 0.1
+        },
+        {
+          "tile_hash": "2015a694075752748f230210ffcaf3eccd1d2ff9807fe26a564fb210964a491c",
+          "mode": "voxel",
+          "extrusion_depth": 0.1
+        },
+        {
+          "tile_hash": "8f4b1b097602b9f558342877f51756fe0f218516f450941cc5734cf3aa3ee075",
+          "mode": "voxel",
+          "extrusion_depth": 0.1
+        },
+        {
+          "tile_hash": "ae1c6151f388416173d9c6497de5ea9695ca28dc6347549ce6e67b29a2463d70",
+          "mode": "voxel",
+          "extrusion_depth": 0.1
+        },
+        {
+          "tile_hash": "3f2c4be81f289350d5bf8c992eb4e6c13fb7caca31fa4d8aa8ab0aa1ec728239",
+          "mode": "voxel",
+          "extrusion_depth": 0.1
+        },
+        {
+          "tile_hash": "58ba846f23a56087311190dc3007e2581da82f1bcb6e74eb0ae381fc57f72d25",
+          "mode": "voxel",
+          "extrusion_depth": 0.1
+        },
+        {
+          "tile_hash": "decc55ca76d62bf30b151c375ac1e3fd96a150afb1e6be6ee59bb5398cef7a6b",
+          "mode": "voxel",
+          "extrusion_depth": 0.1
+        },
+        {
+          "tile_hash": "cb36a674a3b10e9ec67d71d2069605fd894b36e8b25c8ae3649a4028e71b4ec4",
+          "mode": "voxel",
+          "extrusion_depth": 0.1
+        },
+        {
+          "tile_hash": "669069dac65501dff526231ce65c8165cb0aad92314cc57b66f404733804dcb2",
+          "mode": "voxel",
+          "extrusion_depth": 0.1
+        },
+        {
+          "tile_hash": "602768f959e69c7a31eb2568981b98a706c3a04edad3f6fd42dd7f0704710ae9",
+          "mode": "voxel",
+          "extrusion_depth": 0.1
+        },
+        {
+          "tile_hash": "e1caeb92535698f7fd5f55b0ca6a533214a0667fb5301d4e2dd4ccd944870abd",
+          "mode": "voxel",
+          "extrusion_depth": 0.1
+        },
+        {
+          "tile_hash": "2ce1a89d43287655c7e2f266230e3f5ae2b80983db9a9c8a14ca446c5eb25a6f",
+          "mode": "voxel",
+          "extrusion_depth": 0.1
+        },
+        {
+          "tile_hash": "d08cb120546f6d2e3a34411a87c73f97dfcb7de22d1e56133c02aa79bcb1f8a1",
+          "mode": "voxel",
+          "extrusion_depth": 0.1
+        },
+        {
+          "tile_hash": "7a6f6256eb275b9a05d1e3508ee195de7dc0eb547c9d047b66d2eaf10d4a21ab",
+          "mode": "voxel",
+          "extrusion_depth": 0.1
+        },
+        {
+          "tile_hash": "bf18e1347a1555e85e69f662e1e1b4abd08ec0c95345c398ad60511844d43acb",
+          "mode": "voxel",
+          "extrusion_depth": 0.1
+        },
+        {
+          "tile_hash": "4cfde22aa90658cb6a7f3937db399d4b237eda9d91244620f23e1f2fe8242bb4",
+          "mode": "voxel",
+          "extrusion_depth": 0.1
+        },
+        {
+          "tile_hash": "a383b97109230318f120354239ef75124177ed4c43dc8095d6b60bc0b0f4b683",
+          "mode": "voxel",
+          "extrusion_depth": 0.1
+        },
+        {
+          "tile_hash": "4412b32f6f2d0ec1b3cff2e18d46db4264a624286fe95ccf0b38c7128e32c487",
+          "mode": "voxel",
+          "extrusion_depth": 0.1
+        },
+        {
+          "tile_hash": "0be092909397292e8dc03717b058bc81833e401e3b1b483b27b70d6891306881",
+          "mode": "voxel",
+          "extrusion_depth": 0.1
+        },
+        {
+          "tile_hash": "e9ad5d81c525e75168074ba48c7969caf0719aae2ee28352dd81c546edf30afd",
+          "mode": "voxel",
+          "extrusion_depth": 0.1
+        },
+        {
+          "tile_hash": "c9d0b80740784599a8ced1f3c73baaac5b89d3ebb3ccacdfd883ef209f54a297",
+          "mode": "voxel",
+          "extrusion_depth": 0.1
+        },
+        {
+          "tile_hash": "7211e7332d04257cbfce8da1588eac6e39d426e8b51f15ad5a128156369954cd",
+          "mode": "voxel",
+          "extrusion_depth": 0.055
+        },
+        {
+          "tile_hash": "c2d07b6356f121a0d2dfa82ed093cdde4a6cb57b6dcfe02593adb5f7f0c6eee2",
+          "mode": "voxel",
+          "extrusion_depth": 0.055
+        },
+        {
+          "tile_hash": "e223fa43d06a184760e9099c5d2fb6b0d1836f411b2533532945f21ed02d67b3",
+          "mode": "voxel",
+          "extrusion_depth": 0.055
+        },
+        {
+          "tile_hash": "bb7cbb5723bf6c28f74f91371dbabcbf72416d2070b86dcc08a9143a62b03437",
+          "mode": "voxel",
+          "extrusion_depth": 0.055
+        },
+        {
+          "tile_hash": "90efdb1fc46d5acebc48edbc0b2b82ea61d2ac31833d1aa978936d86981ec45d",
+          "mode": "voxel",
+          "extrusion_depth": 0.055
+        },
+        {
+          "tile_hash": "ce9e1ad57a4e40f5a92bdc8c7dd6d372b2711639d8f56fa989ba4e4447f99ad8",
+          "mode": "voxel",
+          "extrusion_depth": 0.035
+        },
+        {
+          "tile_hash": "931c32fd2ba3957d10c76660a6a5520ae7cd5cc2b9ecbbb1d6a46d5a3b06fe3c",
+          "mode": "voxel",
+          "extrusion_depth": 0.035
+        },
+        {
+          "tile_hash": "e5ba0d8be98324f720b2ff3de284b66c8ad01f8904eb69079f714c7e51ea52e5",
+          "mode": "voxel",
+          "extrusion_depth": 0.035
+        },
+        {
+          "tile_hash": "b9b7800578fffd080733db46f42f013c1b5f8089908d04dc7ce3a0804ff5be54",
+          "mode": "voxel",
+          "extrusion_depth": 0.035
+        },
+        {
+          "tile_hash": "dea76a61fe362b2bdf6362892d27d065875a33b88090c7f5ca3ff85fb2b74a75",
+          "mode": "voxel",
+          "extrusion_depth": 0.035
+        },
+        {
+          "tile_hash": "a9138678917b39ec24458b4c03b16518ab73fc0ed3aa478259a3ae14c32029f0",
+          "mode": "voxel",
+          "extrusion_depth": 0.035
+        },
+        {
+          "tile_hash": "0c7e0d6affff9e4e4f24b9a05c6702edba5a7e6a516284fb2a28f526a5bd621e",
+          "mode": "voxel",
+          "extrusion_depth": 0.035
+        },
+        {
+          "tile_hash": "e7a12485e2a3ce3407d1d77a9487ee32dd25169d9282d6fc031cc95f3142d1ca",
+          "mode": "voxel",
+          "extrusion_depth": 0.035
+        },
+        {
+          "tile_hash": "16545ab08f87d52a2967f776dd788312563496b1a7f15ebda4c6939892c17781",
+          "mode": "voxel",
+          "extrusion_depth": 0.035
+        },
+        {
+          "tile_hash": "de8eeac20169a76a5e45c20f18f31f85636378801859cd8abd9bc23ae37b6a60",
+          "mode": "voxel",
+          "extrusion_depth": 0.035
+        },
+        {
+          "tile_hash": "09a43b565eb84335f0245e13364ea1066a12bb3a06c054fb1e730e9ef91a75df",
+          "mode": "voxel",
+          "extrusion_depth": 0.085
+        },
+        {
+          "tile_hash": "a22d35d882d0b251b0d4493c941b026cc0a03bdfe25365af1b70ef7e826f82a6",
+          "mode": "voxel",
+          "extrusion_depth": 0.085
+        },
+        {
+          "tile_hash": "a8216d45071e88ec3bc65a4550f3e6915ad784e010fa8f2cdd20b382714faa08",
+          "mode": "voxel",
+          "extrusion_depth": 0.085
+        },
+        {
+          "tile_hash": "01b2ad6d3793dae90e4b7bb963013e213693c6904681830bba54770dbcefb3e4",
+          "mode": "voxel",
+          "extrusion_depth": 0.085
+        },
+        {
+          "tile_hash": "0fa53302e9c72de96f0dd0f237872e3b2f16bd60db046c454029f7194ecd6910",
+          "mode": "voxel",
+          "extrusion_depth": 0.085
+        },
+        {
+          "tile_hash": "abbac8a37cb7c619e309f0346595929a2565ed69a092acd12fb5635d0d2cb0fb",
+          "mode": "voxel",
+          "extrusion_depth": 0.085
+        },
+        {
+          "tile_hash": "2edc9e6862b82e8b03084b241166d5a93f535648304fc625408ecbbd7dad5d14",
+          "mode": "voxel",
+          "extrusion_depth": 0.085
+        },
+        {
+          "tile_hash": "7c3e1896fc6794e0ae958f42c231e8564b14699e7405ecd01251e156dc5b3a9d",
+          "mode": "voxel",
+          "extrusion_depth": 0.085
+        },
+        {
+          "tile_hash": "8480134ecaa3b11130e915a5fed201348137b337862be5130be23459d2e78181",
+          "mode": "voxel",
+          "extrusion_depth": 0.085
+        },
+        {
+          "tile_hash": "f2286220a05507e6b503184819a8f363599ff5a5b0bade62718a71e858cd9ad3",
+          "mode": "voxel",
+          "extrusion_depth": 0.085
+        },
+        {
+          "tile_hash": "a51d6c0a07f891c30201295746dcb2d934e90d03c0bbc5cbd2b364008b49d11f",
+          "mode": "voxel",
+          "extrusion_depth": 0.085
+        },
+        {
+          "tile_hash": "fa097640cf702d2ecd7cd6045c43883f4bae77505c621e2ebd496b4b5a0c5c30",
+          "mode": "voxel",
+          "extrusion_depth": 0.085
+        },
+        {
+          "tile_hash": "737cc83190232df5c77675467ce93076d3bdeea8c24779c5d0d4ed82ca3039f6",
+          "mode": "voxel",
+          "extrusion_depth": 0.085
+        },
+        {
+          "tile_hash": "6e60fbb334da8c2e23ddb4caed48200426614e1c30aa51de086ad635789950dd",
+          "mode": "voxel",
+          "extrusion_depth": 0.085
         }
       ]
     },
@@ -780,12 +1297,12 @@
         }
       ],
       "light": {
-        "ambient": 0.58,
+        "ambient": 0.52,
         "dir_x": -0.35,
-        "dir_y": -0.72,
-        "dir_z": -0.6,
-        "bloom": 0.68,
-        "dof": 0.44
+        "dir_y": -0.74,
+        "dir_z": -0.58,
+        "bloom": 0.48,
+        "dof": 0.42
       }
     },
     {
@@ -794,7 +1311,7 @@
       "wram_addr": 1150,
       "wram_value": 10,
       "light": {
-        "bloom": 0.62,
+        "bloom": 0.46,
         "dof": 0.42
       }
     },

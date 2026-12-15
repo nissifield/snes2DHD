@@ -138,6 +138,11 @@ auto build_bg_extrusion_draw(const HdFrame& frame, int layer, std::size_t textur
   constexpr float kDegToRad = 3.14159265358979323846f / 180.0f;
   const float rad = std::clamp(tilt_deg, -85.0f, 85.0f) * kDegToRad;
   const float c = std::cos(rad), s = std::sin(rad);
+  // Extrude slightly steeper toward +Y than the floor normal so walls/cottages rise vertically
+  // without jutting forward in +Z into characters standing directly at doorways.
+  const float ex_rad = std::clamp(std::fabs(tilt_deg) + 22.0f, 20.0f, 82.0f) * kDegToRad;
+  const float ex_y = (tilt_deg >= 0.0f ? 1.0f : -1.0f) * std::sin(ex_rad);
+  const float ex_z = std::cos(ex_rad);
   const float z_center = -depth;
 
   renderer::PreviewDraw draw{};
@@ -149,7 +154,7 @@ auto build_bg_extrusion_draw(const HdFrame& frame, int layer, std::size_t textur
   auto pos_at = [&](float px, float py, float h) -> std::array<float, 3> {
     const float wx = ((px / static_cast<float>(width)) * 2.0f - 1.0f) * aspect;
     const float y_plane = 1.0f - (py / static_cast<float>(height)) * 2.0f;
-    return {wx, y_plane * c + h * s, z_center - y_plane * s + h * c};
+    return {wx, y_plane * c + h * ex_y, z_center - y_plane * s + h * ex_z};
   };
   auto emit_quad = [&](const std::array<float, 3>& p0, const std::array<float, 3>& p1,
                        const std::array<float, 3>& p2, const std::array<float, 3>& p3,

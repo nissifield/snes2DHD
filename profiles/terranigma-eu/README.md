@@ -14,7 +14,9 @@ Licensed under **CC BY-SA 4.0**. Contains no ROM data or game art.
   - `crysta_elders_hall_main` (`$7E047E = 15`)
   - `crysta_elders_hall_side` (`$7E047E = 17`)
   - `crysta_village_interior` (`$7E047E = 30`)
-- **M4 3D Interior Architecture (`biome_interior_house.tiles[]`):** 70 verified 4bpp BG tile SHA-256 hashes extrude Elder's Hall / Crysta house back wooden walls, cornice crowns, cutaway outer walls, doors, dining tables, ceramic pots, and stools into real Z-buffered 3D geometry directly from native VRAM pixels.
+- **M4 3D Architecture (`tiles[]`):**
+  - `biome_interior_house`: 70 verified 4bpp BG tile SHA-256 hashes extrude Elder's Hall / Crysta house back wooden walls, cornice crowns, cutaway outer walls, doors, dining tables, ceramic pots, and stools into real Z-buffered 3D geometry.
+  - `biome_underworld_village`: 103 verified 4bpp BG tile SHA-256 hashes extrude Crysta's thatch cottage roofs, wooden walls/doors/windows, golden autumn trees, signposts, and wooden river bridges into real 3D geometry while subscreen rainbow Underworld clouds float above the village on `BG1`.
 - Unmapped rooms intentionally have no default scene rule and stay in stock 2D until their WRAM map IDs are verified on owner hardware.
 
 ## Supported ROM Revisions (`rom_sha256`)

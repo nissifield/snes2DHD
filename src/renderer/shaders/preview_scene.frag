@@ -119,10 +119,10 @@ void main() {
         lit = mix(lit, haze_tint, haze);
     }
 
-    // Selective HDR emissive boost ONLY for vivid saturated light sources (lanterns, crystals, fire),
-    // leaving neutral wood walls, stone floors, and white cloth rich and un-blown-out.
-    float is_emitter = smoothstep(0.45, 0.82, sat) * smoothstep(0.58, 0.92, peak);
-    lit += albedo * is_emitter * 1.95;
+    // Selective HDR emissive boost ONLY for true intense light sources (lantern flames, crystals, fire),
+    // keeping sunlit grass, dirt paths, wood walls, and cottages natural and un-blown-out.
+    float is_emitter = smoothstep(0.72, 0.94, sat) * smoothstep(0.86, 0.98, peak);
+    lit += albedo * is_emitter * 0.85;
 
     color = vec4(lit, texel.a);
     depth = view_depth;
