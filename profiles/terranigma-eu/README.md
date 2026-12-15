@@ -17,7 +17,11 @@ Licensed under **CC BY-SA 4.0**. Contains no ROM data or game art.
 - **M4 3D Architecture (`tiles[]`):**
   - `biome_interior_house`: 121 verified 4bpp BG tile SHA-256 hashes extrude Elder's Hall / Crysta house wooden walls, pillar bases, cornice crowns, cutaway outer walls, doors, dining tables, kitchen hearth/crates/cupboards, and stools into real Z-buffered 3D geometry.
   - `biome_underworld_village`: 104 verified 4bpp BG tile SHA-256 hashes extrude Crysta's thatch cottage roofs/gables, wooden walls/doors/windows, golden autumn trees, and wooden river bridges into real 3D geometry while subscreen rainbow Underworld clouds float above the village on `BG1`.
-- Unmapped rooms intentionally have no default scene rule and stay in stock 2D until their WRAM map IDs are verified on owner hardware.
+- **Whole-Game Coverage (`world_gameplay_default` + Stock 2D System Exclusions):**
+  - System screens (`0x0000` boot, `0x0001` Enix intro/title, `0x0004` File Select, `0x0006`–`0x0009` system menus) are explicitly excluded to Stock 2D via 16-bit WRAM selectors (`$7E047E` + `$7E047F = 0`).
+  - Overworlds (`0x0002` Surface, `0x0003` Underworld, `0x0005` Airship) use `biome_mode7_overworld` (`mode7_hdma_override: false` so Terranigma's curved HDMA planet horizon stays glitch-free).
+  - Remaining Crysta interiors (`0x000E`, `0x0013`, `0x0014`, `0x001B`, `0x001D`, `0x001F`) map to `biome_interior_house`.
+  - All other gameplay maps across Chapters 1–4 (Towers 1–5, Surface dungeons, towns, castles, labs, and bosses) fall through to `world_gameplay_default` (`biome_world_default`) for automatic HD-2D rendering with tilted diorama perspective, Sobel normals, HDR bloom, grounded shadows, BG-over-OBJ occlusion, and sharp `BG3` HUD/dialogue overlays.
 
 ## Supported ROM Revisions (`rom_sha256`)
 

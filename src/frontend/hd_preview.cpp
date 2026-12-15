@@ -263,6 +263,12 @@ auto zero_neg_zero(float value) -> float {
 HdPreview make_hd_preview(const HdFrame& frame, const scene::Scene& scene, float aspect) {
   HdPreview preview;
   if(!frame.valid || frame.width == 0 || frame.height == 0 || scene.is_stock_2d) return preview;
+  // Explicit stock-2D exclusion scenes (all configured layers marked stock_2d, non-overlay)
+  // fall back to bit-for-bit stock 2D even on sprite-only screens (e.g. intro logos).
+  if(!scene.planes.empty() && std::all_of(scene.planes.begin(), scene.planes.end(),
+      [](const scene::Plane& p) { return p.stock_2d && !p.overlay; })) {
+    return preview;
+  }
   // Mid-frame Mode 7 HDMA ramps/horizon splits fall back to stock 2D unless the profile opts in.
   if(frame.mode7 && frame.mode7_raster_changed
       && (!scene.mode7.has_value() || !scene.mode7->hdma_override)) {

@@ -567,9 +567,9 @@
     },
     "biome_underworld_tower": {
       "camera": {
-        "fov_deg": 46,
-        "pitch_deg": 10,
-        "distance": 1.88
+        "fov_deg": 44,
+        "pitch_deg": 8,
+        "distance": 2.26
       },
       "light": {
         "ambient": 0.56,
@@ -577,7 +577,7 @@
         "dir_y": -0.78,
         "dir_z": -0.54,
         "bloom": 0.68,
-        "dof": 0.38
+        "dof": 0.28
       },
       "allow_color_math": true,
       "layers": [
@@ -585,45 +585,52 @@
           "layer": 0,
           "mode": "flat",
           "depth": 0.02,
-          "tilt_deg": 34,
+          "tilt_deg": 26,
           "shadow_receiver": true
         },
         {
           "layer": 1,
           "mode": "flat",
-          "depth": 0.04,
-          "tilt_deg": 34,
+          "depth": 0.05,
+          "tilt_deg": 26,
           "shadow_receiver": true
         },
         {
           "layer": 2,
           "mode": "stock2d",
           "overlay": true
+        },
+        {
+          "layer": 3,
+          "mode": "flat",
+          "depth": 0.12,
+          "tilt_deg": 26,
+          "shadow_receiver": false
         }
       ]
     },
     "biome_mode7_overworld": {
       "camera": {
-        "fov_deg": 45,
-        "pitch_deg": 25,
-        "distance": 2.5
+        "fov_deg": 44,
+        "pitch_deg": 8,
+        "distance": 2.35
       },
       "light": {
-        "ambient": 0.76,
-        "dir_x": -0.25,
-        "dir_y": -0.85,
-        "dir_z": -0.45,
-        "bloom": 0.45,
-        "dof": 0.34
+        "ambient": 0.62,
+        "dir_x": -0.28,
+        "dir_y": -0.82,
+        "dir_z": -0.5,
+        "bloom": 0.42,
+        "dof": 0.26
       },
-      "mode7_hdma_override": true,
-      "allow_color_math": false,
+      "mode7_hdma_override": false,
+      "allow_color_math": true,
       "layers": [
         {
           "layer": 0,
           "mode": "flat",
-          "depth": 0,
-          "tilt_deg": 28,
+          "depth": 0.02,
+          "tilt_deg": 30,
           "shadow_receiver": true
         },
         {
@@ -632,14 +639,19 @@
           "depth": 0.8,
           "tilt_deg": 0,
           "shadow_receiver": false
+        },
+        {
+          "layer": 2,
+          "mode": "stock2d",
+          "overlay": true
         }
       ]
     },
     "biome_lush_forest": {
       "camera": {
-        "fov_deg": 46,
-        "pitch_deg": 10,
-        "distance": 1.88
+        "fov_deg": 44,
+        "pitch_deg": 8,
+        "distance": 2.26
       },
       "light": {
         "ambient": 0.66,
@@ -647,7 +659,7 @@
         "dir_y": -0.74,
         "dir_z": -0.55,
         "bloom": 0.55,
-        "dof": 0.44
+        "dof": 0.28
       },
       "allow_color_math": true,
       "layers": [
@@ -655,30 +667,35 @@
           "layer": 0,
           "mode": "flat",
           "depth": 0.02,
-          "tilt_deg": 34,
+          "tilt_deg": 26,
           "shadow_receiver": true
         },
         {
           "layer": 1,
           "mode": "flat",
-          "depth": 0.04,
-          "tilt_deg": 34,
+          "depth": 0.05,
+          "tilt_deg": 26,
           "shadow_receiver": true
         },
         {
           "layer": 2,
+          "mode": "stock2d",
+          "overlay": true
+        },
+        {
+          "layer": 3,
           "mode": "flat",
-          "depth": -0.18,
-          "tilt_deg": 34,
+          "depth": 0.12,
+          "tilt_deg": 26,
           "shadow_receiver": false
         }
       ]
     },
     "biome_desert_ruins": {
       "camera": {
-        "fov_deg": 46,
-        "pitch_deg": 10,
-        "distance": 1.88
+        "fov_deg": 44,
+        "pitch_deg": 8,
+        "distance": 2.26
       },
       "light": {
         "ambient": 0.74,
@@ -686,7 +703,7 @@
         "dir_y": -0.76,
         "dir_z": -0.49,
         "bloom": 0.52,
-        "dof": 0.4
+        "dof": 0.28
       },
       "allow_color_math": true,
       "layers": [
@@ -694,28 +711,35 @@
           "layer": 0,
           "mode": "flat",
           "depth": 0.02,
-          "tilt_deg": 34,
+          "tilt_deg": 26,
           "shadow_receiver": true
         },
         {
           "layer": 1,
           "mode": "flat",
-          "depth": 0.04,
-          "tilt_deg": 34,
+          "depth": 0.05,
+          "tilt_deg": 26,
           "shadow_receiver": true
         },
         {
           "layer": 2,
           "mode": "stock2d",
           "overlay": true
+        },
+        {
+          "layer": 3,
+          "mode": "flat",
+          "depth": 0.12,
+          "tilt_deg": 26,
+          "shadow_receiver": false
         }
       ]
     },
     "biome_snow_mountain": {
       "camera": {
-        "fov_deg": 46,
-        "pitch_deg": 10,
-        "distance": 1.88
+        "fov_deg": 44,
+        "pitch_deg": 8,
+        "distance": 2.26
       },
       "light": {
         "ambient": 0.74,
@@ -723,36 +747,43 @@
         "dir_y": -0.82,
         "dir_z": -0.5,
         "bloom": 0.36,
-        "dof": 0.42
+        "dof": 0.28
       },
-      "allow_color_math": false,
+      "allow_color_math": true,
       "layers": [
         {
           "layer": 0,
           "mode": "flat",
           "depth": 0.02,
-          "tilt_deg": 34,
+          "tilt_deg": 26,
           "shadow_receiver": true
         },
         {
           "layer": 1,
           "mode": "flat",
-          "depth": 0.04,
-          "tilt_deg": 34,
+          "depth": 0.05,
+          "tilt_deg": 26,
           "shadow_receiver": true
         },
         {
           "layer": 2,
           "mode": "stock2d",
           "overlay": true
+        },
+        {
+          "layer": 3,
+          "mode": "flat",
+          "depth": 0.12,
+          "tilt_deg": 26,
+          "shadow_receiver": false
         }
       ]
     },
     "biome_town_city": {
       "camera": {
-        "fov_deg": 46,
-        "pitch_deg": 10,
-        "distance": 1.88
+        "fov_deg": 44,
+        "pitch_deg": 8,
+        "distance": 2.26
       },
       "light": {
         "ambient": 0.74,
@@ -760,36 +791,43 @@
         "dir_y": -0.8,
         "dir_z": -0.5,
         "bloom": 0.44,
-        "dof": 0.38
+        "dof": 0.28
       },
-      "allow_color_math": false,
+      "allow_color_math": true,
       "layers": [
         {
           "layer": 0,
           "mode": "flat",
           "depth": 0.02,
-          "tilt_deg": 34,
+          "tilt_deg": 26,
           "shadow_receiver": true
         },
         {
           "layer": 1,
           "mode": "flat",
-          "depth": 0.04,
-          "tilt_deg": 34,
+          "depth": 0.05,
+          "tilt_deg": 26,
           "shadow_receiver": true
         },
         {
           "layer": 2,
           "mode": "stock2d",
           "overlay": true
+        },
+        {
+          "layer": 3,
+          "mode": "flat",
+          "depth": 0.12,
+          "tilt_deg": 26,
+          "shadow_receiver": false
         }
       ]
     },
     "biome_castle_mansion": {
       "camera": {
         "fov_deg": 44,
-        "pitch_deg": 10,
-        "distance": 2.02
+        "pitch_deg": 8,
+        "distance": 2.26
       },
       "light": {
         "ambient": 0.56,
@@ -797,7 +835,7 @@
         "dir_y": -0.72,
         "dir_z": -0.6,
         "bloom": 0.56,
-        "dof": 0.36
+        "dof": 0.28
       },
       "allow_color_math": true,
       "layers": [
@@ -805,28 +843,35 @@
           "layer": 0,
           "mode": "flat",
           "depth": 0.02,
-          "tilt_deg": 32,
+          "tilt_deg": 26,
           "shadow_receiver": true
         },
         {
           "layer": 1,
           "mode": "flat",
-          "depth": 0.04,
-          "tilt_deg": 32,
+          "depth": 0.05,
+          "tilt_deg": 26,
           "shadow_receiver": true
         },
         {
           "layer": 2,
           "mode": "stock2d",
           "overlay": true
+        },
+        {
+          "layer": 3,
+          "mode": "flat",
+          "depth": 0.12,
+          "tilt_deg": 26,
+          "shadow_receiver": false
         }
       ]
     },
     "biome_scifi_lab": {
       "camera": {
         "fov_deg": 44,
-        "pitch_deg": 10,
-        "distance": 2.02
+        "pitch_deg": 8,
+        "distance": 2.26
       },
       "light": {
         "ambient": 0.6,
@@ -834,7 +879,7 @@
         "dir_y": -0.85,
         "dir_z": -0.52,
         "bloom": 0.65,
-        "dof": 0.36
+        "dof": 0.28
       },
       "allow_color_math": true,
       "layers": [
@@ -842,28 +887,35 @@
           "layer": 0,
           "mode": "flat",
           "depth": 0.02,
-          "tilt_deg": 32,
+          "tilt_deg": 26,
           "shadow_receiver": true
         },
         {
           "layer": 1,
           "mode": "flat",
-          "depth": 0.04,
-          "tilt_deg": 32,
+          "depth": 0.05,
+          "tilt_deg": 26,
           "shadow_receiver": true
         },
         {
           "layer": 2,
           "mode": "stock2d",
           "overlay": true
+        },
+        {
+          "layer": 3,
+          "mode": "flat",
+          "depth": 0.12,
+          "tilt_deg": 26,
+          "shadow_receiver": false
         }
       ]
     },
     "biome_boss_arena": {
       "camera": {
         "fov_deg": 44,
-        "pitch_deg": 10,
-        "distance": 2.02
+        "pitch_deg": 8,
+        "distance": 2.26
       },
       "light": {
         "ambient": 0.58,
@@ -871,7 +923,7 @@
         "dir_y": -0.8,
         "dir_z": -0.54,
         "bloom": 0.62,
-        "dof": 0.3
+        "dof": 0.28
       },
       "allow_color_math": true,
       "layers": [
@@ -879,15 +931,15 @@
           "layer": 0,
           "mode": "flat",
           "depth": 0.02,
-          "tilt_deg": 32,
+          "tilt_deg": 26,
           "shadow_receiver": true
         },
         {
           "layer": 1,
           "mode": "flat",
-          "depth": 0.2,
-          "tilt_deg": 12,
-          "shadow_receiver": false
+          "depth": 0.1,
+          "tilt_deg": 20,
+          "shadow_receiver": true
         },
         {
           "layer": 2,
@@ -1539,6 +1591,85 @@
           "extrusion_depth": 0.05
         }
       ]
+    },
+    "system_stock_2d": {
+      "camera": {
+        "fov_deg": 44,
+        "pitch_deg": 0,
+        "distance": 2.3
+      },
+      "light": {
+        "ambient": 1.0,
+        "dir_x": 0,
+        "dir_y": 0,
+        "dir_z": -1,
+        "bloom": 0.0,
+        "dof": 0.0
+      },
+      "allow_color_math": false,
+      "layers": [
+        {
+          "layer": 0,
+          "mode": "stock2d"
+        },
+        {
+          "layer": 1,
+          "mode": "stock2d"
+        },
+        {
+          "layer": 2,
+          "mode": "stock2d"
+        },
+        {
+          "layer": 3,
+          "mode": "stock2d"
+        }
+      ]
+    },
+    "biome_world_default": {
+      "camera": {
+        "fov_deg": 44,
+        "pitch_deg": 8,
+        "distance": 2.26
+      },
+      "light": {
+        "ambient": 0.54,
+        "dir_x": -0.34,
+        "dir_y": -0.76,
+        "dir_z": -0.55,
+        "bloom": 0.48,
+        "dof": 0.26
+      },
+      "mode7_hdma_override": false,
+      "allow_color_math": true,
+      "layers": [
+        {
+          "layer": 0,
+          "mode": "flat",
+          "depth": 0.02,
+          "tilt_deg": 26,
+          "shadow_receiver": true
+        },
+        {
+          "layer": 1,
+          "mode": "flat",
+          "depth": 0.05,
+          "tilt_deg": 26,
+          "shadow_receiver": true
+        },
+        {
+          "layer": 2,
+          "mode": "stock2d",
+          "overlay": true
+        },
+        {
+          "layer": 3,
+          "mode": "flat",
+          "depth": 0.12,
+          "tilt_deg": 26,
+          "shadow_receiver": false
+        }
+      ]
     }
   },
   "scenes": [
@@ -1634,6 +1765,248 @@
       "preset": "biome_interior_house",
       "wram_addr": 1150,
       "wram_value": 30
+    },
+    {
+      "id": "system_boot_blank",
+      "preset": "system_stock_2d",
+      "wram_match": [
+        {
+          "addr": 1150,
+          "value": 0
+        },
+        {
+          "addr": 1151,
+          "value": 0
+        }
+      ]
+    },
+    {
+      "id": "system_intro_title",
+      "preset": "system_stock_2d",
+      "wram_match": [
+        {
+          "addr": 1150,
+          "value": 1
+        },
+        {
+          "addr": 1151,
+          "value": 0
+        }
+      ]
+    },
+    {
+      "id": "system_file_select",
+      "preset": "system_stock_2d",
+      "wram_match": [
+        {
+          "addr": 1150,
+          "value": 4
+        },
+        {
+          "addr": 1151,
+          "value": 0
+        }
+      ]
+    },
+    {
+      "id": "system_menu_06",
+      "preset": "system_stock_2d",
+      "wram_match": [
+        {
+          "addr": 1150,
+          "value": 6
+        },
+        {
+          "addr": 1151,
+          "value": 0
+        }
+      ]
+    },
+    {
+      "id": "system_menu_07",
+      "preset": "system_stock_2d",
+      "wram_match": [
+        {
+          "addr": 1150,
+          "value": 7
+        },
+        {
+          "addr": 1151,
+          "value": 0
+        }
+      ]
+    },
+    {
+      "id": "system_menu_08",
+      "preset": "system_stock_2d",
+      "wram_match": [
+        {
+          "addr": 1150,
+          "value": 8
+        },
+        {
+          "addr": 1151,
+          "value": 0
+        }
+      ]
+    },
+    {
+      "id": "system_menu_09",
+      "preset": "system_stock_2d",
+      "wram_match": [
+        {
+          "addr": 1150,
+          "value": 9
+        },
+        {
+          "addr": 1151,
+          "value": 0
+        }
+      ]
+    },
+    {
+      "id": "overworld_surface",
+      "preset": "biome_mode7_overworld",
+      "wram_match": [
+        {
+          "addr": 1150,
+          "value": 2
+        },
+        {
+          "addr": 1151,
+          "value": 0
+        }
+      ]
+    },
+    {
+      "id": "overworld_underworld",
+      "preset": "biome_mode7_overworld",
+      "wram_match": [
+        {
+          "addr": 1150,
+          "value": 3
+        },
+        {
+          "addr": 1151,
+          "value": 0
+        }
+      ]
+    },
+    {
+      "id": "overworld_airship",
+      "preset": "biome_mode7_overworld",
+      "wram_match": [
+        {
+          "addr": 1150,
+          "value": 5
+        },
+        {
+          "addr": 1151,
+          "value": 0
+        }
+      ]
+    },
+    {
+      "id": "crysta_elders_cellar",
+      "preset": "biome_interior_house",
+      "wram_match": [
+        {
+          "addr": 1150,
+          "value": 14
+        },
+        {
+          "addr": 1151,
+          "value": 0
+        }
+      ]
+    },
+    {
+      "id": "crysta_weavers_house",
+      "preset": "biome_interior_house",
+      "wram_match": [
+        {
+          "addr": 1150,
+          "value": 19
+        },
+        {
+          "addr": 1151,
+          "value": 0
+        }
+      ]
+    },
+    {
+      "id": "crysta_melina_room",
+      "preset": "biome_interior_house",
+      "wram_match": [
+        {
+          "addr": 1150,
+          "value": 20
+        },
+        {
+          "addr": 1151,
+          "value": 0
+        }
+      ]
+    },
+    {
+      "id": "crysta_mill",
+      "preset": "biome_interior_house",
+      "wram_match": [
+        {
+          "addr": 1150,
+          "value": 23
+        },
+        {
+          "addr": 1151,
+          "value": 0
+        }
+      ]
+    },
+    {
+      "id": "crysta_domicile",
+      "preset": "biome_interior_house",
+      "wram_match": [
+        {
+          "addr": 1150,
+          "value": 27
+        },
+        {
+          "addr": 1151,
+          "value": 0
+        }
+      ]
+    },
+    {
+      "id": "crysta_mage_house",
+      "preset": "biome_interior_house",
+      "wram_match": [
+        {
+          "addr": 1150,
+          "value": 29
+        },
+        {
+          "addr": 1151,
+          "value": 0
+        }
+      ]
+    },
+    {
+      "id": "crysta_fortune_teller",
+      "preset": "biome_interior_house",
+      "wram_match": [
+        {
+          "addr": 1150,
+          "value": 31
+        },
+        {
+          "addr": 1151,
+          "value": 0
+        }
+      ]
+    },
+    {
+      "id": "world_gameplay_default",
+      "preset": "biome_world_default"
     }
   ]
 }
