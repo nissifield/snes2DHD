@@ -544,6 +544,7 @@ bool GpuPresenter::render_offscreen(std::span<const PreviewTexture> textures, st
     for(auto& component : direction) component /= max_component;
   }
   const float ambient = bounded(lighting.ambient, 1.0f, 1.0f);
+  const auto& sun = lighting.sunlight;
   float active_blend_scale = -1.0f;
   for(std::size_t i = 0; i < draws.size(); ++i) {
     const auto& draw = draws[i];
@@ -579,7 +580,8 @@ bool GpuPresenter::render_offscreen(std::span<const PreviewTexture> textures, st
     SDL_BindGPUFragmentSamplers(pass, 0, &image, 1);
     const float draw_ambient = (hd && next == s.scene_add_pipeline) ? 1.35f : ambient;
     const float uniforms[] = {draw_ambient, direction[0], direction[1], direction[2],
-        static_cast<float>(draw.sprite_tag), draw.shadow ? 1.0f : 0.0f, hd ? 1.0f : 0.0f, draw.repeat ? 1.0f : 0.0f};
+        static_cast<float>(draw.sprite_tag), draw.shadow ? 1.0f : 0.0f, hd ? 1.0f : 0.0f, draw.repeat ? 1.0f : 0.0f,
+        sun[0], sun[1], sun[2], sun[3]};
     SDL_PushGPUFragmentUniformData(cmd, 0, uniforms, sizeof(uniforms));
     SDL_DrawGPUIndexedPrimitives(pass, spans[i].index_count, 1, spans[i].first_index, 0, 0);
   }
@@ -606,7 +608,7 @@ bool GpuPresenter::render_offscreen(std::span<const PreviewTexture> textures, st
     const float inv_hh = 1.0f / static_cast<float>(std::max(1u, s.target_height / 2u));
     const float inv_qw = 1.0f / static_cast<float>(std::max(1u, s.target_width / 4u));
     const float inv_qh = 1.0f / static_cast<float>(std::max(1u, s.target_height / 4u));
-    if(!run_bloom(s.scene_color, s.bloom_half_a, inv_w, inv_h, 0.78f, 0.0f)
+    if(!run_bloom(s.scene_color, s.bloom_half_a, inv_w, inv_h, sun[2] > 0 ? 0.57f : 0.78f, 0.0f)
         || !run_bloom(s.bloom_half_a, s.bloom_half_b, inv_hw, 0.0f, 0.0f, 1.0f)
         || !run_bloom(s.bloom_half_b, s.bloom_half_a, 0.0f, inv_hh, 0.0f, 1.0f)
         || !run_bloom(s.bloom_half_a, s.bloom_quarter_b, inv_qw * 1.4f, 0.0f, 0.0f, 1.0f)
@@ -645,7 +647,8 @@ bool GpuPresenter::render_offscreen(std::span<const PreviewTexture> textures, st
   };
   SDL_BindGPUFragmentSamplers(pass, 0, layers, 4);
   const float effects[] = {bloom_strength, bounded(lighting.dof, 10.0f),
-                           bounded(lighting.tilt_shift, 1.0f), hd ? 1.0f : 0.0f};
+                           bounded(lighting.tilt_shift, 1.0f), hd ? std::max(view_proj.m[15], 0.001f) : 0.0f,
+                           sun[0], sun[1], sun[2], sun[3]};
   SDL_PushGPUFragmentUniformData(cmd, 0, effects, sizeof(effects));
   SDL_DrawGPUPrimitives(pass, 3, 1, 0, 0);
   bool overlay_bound = false;
@@ -664,7 +667,7 @@ bool GpuPresenter::render_offscreen(std::span<const PreviewTexture> textures, st
     const SDL_GPUTextureSamplerBinding image{s.images[draw.texture].texture, s.sampler};
     SDL_BindGPUFragmentSamplers(pass, 0, &image, 1);
     // Full ambient (1.0) with flags.z=1.0 keeps unattenuated RGB while discarding transparent overlay pixels.
-    const float uniforms[] = {1.0f, 0.0f, 0.0f, -1.0f, 0.0f, 0.0f, 1.0f, 0.0f};
+    const float uniforms[12] = {1.0f, 0.0f, 0.0f, -1.0f, 0.0f, 0.0f, 1.0f, 0.0f};
     SDL_PushGPUFragmentUniformData(cmd, 0, uniforms, sizeof(uniforms));
     SDL_DrawGPUIndexedPrimitives(pass, spans[i].index_count, 1, spans[i].first_index, 0, 0);
   }

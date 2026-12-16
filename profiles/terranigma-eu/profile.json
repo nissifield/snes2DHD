@@ -13,12 +13,12 @@
         "distance": 2.18
       },
       "light": {
-        "ambient": 0.54,
+        "ambient": 0.64,
         "dir_x": -0.35,
         "dir_y": -0.75,
         "dir_z": -0.55,
-        "bloom": 0.46,
-        "dof": 0.3
+        "bloom": 0.28,
+        "dof": 0.26
       },
       "allow_color_math": true,
       "layers": [
@@ -572,12 +572,12 @@
         "distance": 2.26
       },
       "light": {
-        "ambient": 0.56,
+        "ambient": 0.58,
         "dir_x": -0.3,
         "dir_y": -0.78,
         "dir_z": -0.54,
-        "bloom": 0.68,
-        "dof": 0.28
+        "bloom": 0.3,
+        "dof": 0.24
       },
       "allow_color_math": true,
       "layers": [
@@ -616,12 +616,12 @@
         "distance": 2.35
       },
       "light": {
-        "ambient": 0.62,
+        "ambient": 0.72,
         "dir_x": -0.28,
         "dir_y": -0.82,
         "dir_z": -0.5,
-        "bloom": 0.42,
-        "dof": 0.26
+        "bloom": 0.22,
+        "dof": 0.24
       },
       "mode7_hdma_override": false,
       "allow_color_math": true,
@@ -955,12 +955,12 @@
         "distance": 2.4
       },
       "light": {
-        "ambient": 0.48,
+        "ambient": 0.62,
         "dir_x": -0.32,
         "dir_y": -0.78,
         "dir_z": -0.54,
-        "bloom": 0.66,
-        "dof": 0.24
+        "bloom": 0.26,
+        "dof": 0.22
       },
       "allow_color_math": true,
       "layers": [
@@ -1633,12 +1633,12 @@
         "distance": 2.26
       },
       "light": {
-        "ambient": 0.54,
+        "ambient": 0.62,
         "dir_x": -0.34,
         "dir_y": -0.76,
         "dir_z": -0.55,
-        "bloom": 0.48,
-        "dof": 0.26
+        "bloom": 0.26,
+        "dof": 0.22
       },
       "mode7_hdma_override": false,
       "allow_color_math": true,
@@ -1682,89 +1682,137 @@
           "value": 10
         },
         {
+          "addr": 1151,
+          "value": 0
+        },
+        {
           "addr": 1732,
           "value": 64,
           "mask": 64
         }
       ],
       "light": {
-        "ambient": 0.52,
+        "ambient": 0.58,
         "dir_x": -0.35,
         "dir_y": -0.74,
         "dir_z": -0.58,
-        "bloom": 0.48,
-        "dof": 0.3
+        "bloom": 0.3,
+        "dof": 0.26
       }
     },
     {
       "id": "crysta_exterior",
       "preset": "biome_underworld_village",
-      "wram_addr": 1150,
-      "wram_value": 10,
-      "light": {
-        "bloom": 0.46,
-        "dof": 0.3
-      }
+      "wram_match": [
+        {
+          "addr": 1150,
+          "value": 10
+        },
+        {
+          "addr": 1151,
+          "value": 0
+        }
+      ]
     },
     {
       "id": "crysta_forbidden_basement",
       "preset": "biome_underworld_tower",
-      "wram_addr": 1150,
-      "wram_value": 11,
+      "wram_match": [
+        {
+          "addr": 1150,
+          "value": 11
+        },
+        {
+          "addr": 1151,
+          "value": 0
+        }
+      ],
       "light": {
         "ambient": 0.56,
         "dir_x": -0.3,
         "dir_y": -0.76,
         "dir_z": -0.58,
-        "bloom": 0.72,
-        "dof": 0.3
+        "bloom": 0.34,
+        "dof": 0.26
       }
     },
     {
       "id": "crysta_elders_house_room",
       "preset": "biome_interior_house",
-      "wram_addr": 1150,
-      "wram_value": 12
+      "wram_match": [
+        {
+          "addr": 1150,
+          "value": 12
+        },
+        {
+          "addr": 1151,
+          "value": 0
+        }
+      ]
     },
     {
       "id": "crysta_elders_hall",
       "preset": "biome_interior_house",
-      "wram_addr": 1150,
-      "wram_value": 13,
+      "wram_match": [
+        {
+          "addr": 1150,
+          "value": 13
+        },
+        {
+          "addr": 1151,
+          "value": 0
+        }
+      ],
       "light": {
-        "ambient": 0.48,
+        "ambient": 0.62,
         "dir_x": -0.25,
         "dir_y": -0.8,
         "dir_z": -0.54,
-        "bloom": 0.66,
-        "dof": 0.24
+        "bloom": 0.26,
+        "dof": 0.22
       }
     },
     {
       "id": "crysta_elders_hall_main",
       "preset": "biome_interior_house",
-      "wram_addr": 1150,
-      "wram_value": 15,
-      "light": {
-        "ambient": 0.48,
-        "dir_x": -0.32,
-        "dir_y": -0.78,
-        "dir_z": -0.54,
-        "bloom": 0.66,
-        "dof": 0.24
-      }
+      "wram_match": [
+        {
+          "addr": 1150,
+          "value": 15
+        },
+        {
+          "addr": 1151,
+          "value": 0
+        }
+      ]
     },
     {
       "id": "crysta_elders_hall_side",
       "preset": "biome_interior_house",
-      "wram_addr": 1150,
-      "wram_value": 17
+      "wram_match": [
+        {
+          "addr": 1150,
+          "value": 17
+        },
+        {
+          "addr": 1151,
+          "value": 0
+        }
+      ]
     },
     {
       "id": "crysta_village_interior",
       "preset": "biome_interior_house",
-      "wram_addr": 1150,
-      "wram_value": 30
+      "wram_match": [
+        {
+          "addr": 1150,
+          "value": 30
+        },
+        {
+          "addr": 1151,
+          "value": 0
+        }
+      ]
     },
     {
       "id": "system_boot_blank",

@@ -13,6 +13,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <memory>
+#include <vector>
 
 namespace {
 
@@ -112,6 +113,29 @@ int run() {
   };
   const auto stock_before = present(stock, false, stock_pixels[0]);
   if(!stock_before) return 1;
+
+  // Only the upper-left diagonal belongs to the same sprite as the grey centre.
+  std::array<std::uint32_t, 25> pattern{};
+  pattern[12] = 0x01808080;
+  pattern[7] = pattern[11] = 0x01eeeeee;
+  pattern[13] = pattern[17] = 0x02eeeeee;
+  const renderer::PreviewTexture texture{pattern, 5, 5};
+  auto sprite = stock_quad;
+  sprite.sprite_tag = 1;
+  renderer::LightingUniforms sun{.ambient = 0.92f};
+  sun.sunlight[2] = static_cast<float>(scene::Sunlight::Daylight);
+  renderer::GpuPresenter offscreen;
+  std::vector<std::uint8_t> output;
+  if(!offscreen.init_offscreen() ||
+     !offscreen.render_offscreen({&texture, 1}, {&sprite, 1}, stock.view_proj, sun, true, 1.0f, 100, 100, output)) {
+    std::fprintf(stderr, "offscreen upscale: %s\n", offscreen.last_error().c_str());
+    return 1;
+  }
+  auto red = [&](int pos) { return output[4 * (100 * pos + pos)]; };
+  if(std::abs(red(50) - 128) > 4 || red(42) < 210 || std::abs(red(57) - red(50)) > 1) {
+    std::fprintf(stderr, "upscaled sprite diagonal, centre, neighbour: %d %d %d\n", red(42), red(50), red(57));
+    return 1;
+  }
 
   HdFrame frame;
   frame.valid = true;

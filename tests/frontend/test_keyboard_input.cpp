@@ -2,6 +2,7 @@
 // of the helper, which never sees SDL's live keyboard state here.
 
 #include <frontend/keyboard_input.hpp>
+#include <frontend/pause_menu.hpp>
 
 #include <SDL3/SDL_scancode.h>
 
@@ -95,6 +96,21 @@ auto main() -> int {
   }
   check("unfocused", 0x000, pressed.mask(false));
   check("regained", 0xFFF, pressed.mask(true));
+
+  using Menu = snes2dhd::detail::PauseMenu;
+  Menu menu;
+  menu.input(SDL_SCANCODE_ESCAPE, false);
+  check("paused", true, menu.open);
+  menu.input(SDL_SCANCODE_UP, false);
+  check("quit needs confirmation", Menu::None, menu.input(SDL_SCANCODE_RETURN, false));
+  menu.input(SDL_SCANCODE_ESCAPE, false);
+  check("cancel keeps menu open", true, menu.open && !menu.confirming);
+  menu.input(SDL_SCANCODE_UP, false);
+  menu.input(SDL_SCANCODE_UP, false);
+  check("skip unavailable HD", Menu::Load, menu.selected);
+  check("ignore pillarbox", false, menu.point(8, 300, 1280, 720, 4.0f / 3, true));
+  check("click resume", true, menu.point(640, 190, 1280, 720, 4.0f / 3, true));
+  check("resume immediately", Menu::Resume, menu.input(SDL_SCANCODE_RETURN, true));
 
   if(failures) {
     std::fprintf(stderr, "keyboard: %d failure(s)\n", failures);

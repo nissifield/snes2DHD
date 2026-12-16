@@ -76,7 +76,7 @@ auto main() -> int {
 
   static_assert(sizeof(Mat4) == 64);
   static_assert(sizeof(Vertex) == 32);
-  static_assert(sizeof(LightingUniforms) == 32);
+  static_assert(sizeof(LightingUniforms) == 48);
 
   // 1. Stock-2D single-quad batch via Scene Builder fallback.
   {

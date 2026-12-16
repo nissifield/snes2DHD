@@ -89,12 +89,17 @@ struct Lighting {
   bool operator==(const Lighting&) const = default;
 };
 
+// Values are shared with the preview fragment shaders.
+enum class Sunlight { None, Field, Daylight, Window, Map, Open, Forest, Fire, Steel, Moon, Snow, Hearth, Clear };
+
 struct Scene {
   bool is_stock_2d = true;
   bool allow_color_math = false;
   std::uint16_t width = 256;
   std::uint16_t height = 224;
   std::string active_scene_id;
+  Sunlight sunlight = Sunlight::None;
+  float seconds = 0;
   Camera camera;
   Lighting lighting;
   std::vector<Plane> planes;

@@ -2,10 +2,16 @@
 
 Licensed under **CC BY-SA 4.0**. Contains no ROM data or game art.
 
+## Playing in HD-2D
+
+Load the profile with the matching PAL ROM. Press **F2** to enable HD-2D and **F11** to toggle fullscreen. When the title says **HD-2D on standby**, the current screen uses stock rendering. HD-2D resumes automatically on supported gameplay screens. **F9** reloads your last **F5** save state.
+
+Stock and HD-2D share a 4:3 display area. The PAL presentation removes the emulator's border padding and retains the game's own masks. Focus stays fixed at the camera target as characters move. The HUD and dialogue render after the lighting and blur passes.
+
 ## What's Tuned Today
 
 - **11 Biome Presets** covering every chapter biome (`biome_underworld_village`, `biome_underworld_tower`, `biome_mode7_overworld`, `biome_lush_forest`, `biome_desert_ruins`, `biome_snow_mountain`, `biome_town_city`, `biome_castle_mansion`, `biome_scifi_lab`, `biome_boss_arena`, `biome_interior_house`) with true diorama perspective tilt (`tilt_deg > pitch_deg`) and non-occluding ground layer depths.
-- **8 Verified Chapter 1 Crysta & Elder's Hall Scenes** (verified on Intel Iris Xe Vulkan GPU):
+- **8 Verified Chapter 1 Crysta & Elder's Hall Scenes** (all require `$7E047F = 0`) (verified on Intel Iris Xe Vulkan GPU):
   - `crysta_exterior_frozen` (`$7E047E = 10` and `$7E06C4 & 0x40 = 0x40` — flipped in Chapter 1 inside the Forbidden Basement)
   - `crysta_exterior` (`$7E047E = 10`)
   - `crysta_forbidden_basement` (`$7E047E = 11`)

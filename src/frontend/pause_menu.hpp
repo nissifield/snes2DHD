@@ -1,0 +1,121 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+#pragma once
+
+#include <SDL3/SDL.h>
+
+#include <algorithm>
+#include <array>
+#include <cstdint>
+#include <vector>
+
+namespace snes2dhd::detail {
+
+struct PauseMenu {
+  enum Action { Resume, Save, Load, Display, Fullscreen, Quit, Count, None };
+  static constexpr int Width = 320, Height = 240;
+  bool open = false;
+  int selected = Resume;
+  bool confirming = false;
+  const char* message = nullptr;
+  std::vector<std::uint32_t> pixels;
+
+  void toggle() {
+    open = !open;
+    selected = Resume;
+    confirming = false;
+    message = nullptr;
+  }
+
+  bool point(float x, float y, int width, int height, float aspect, bool available) {
+    const float w = std::min(width * 1.0f, height * aspect);
+    const float h = w / aspect;
+    if(w <= 0 || h <= 0) return false;
+    x = (x - (width - w) / 2) * Width / w;
+    y = (y - (height - h) / 2) * Height / h - 54;
+    if(x < 56 || x >= 264 || y < 0 || y >= Count * 22) return false;
+    const int item = static_cast<int>(y) / 22;
+    if(item == Display && !available) return false;
+    if(selected != item) {
+      selected = item;
+      confirming = false;
+      message = nullptr;
+    }
+    return true;
+  }
+
+  Action input(SDL_Scancode key, bool available) {
+    if(key == SDL_SCANCODE_ESCAPE) {
+      if(confirming) confirming = false;
+      else toggle();
+      return None;
+    }
+    if(!open) return None;
+    if(key == SDL_SCANCODE_UP || key == SDL_SCANCODE_DOWN) {
+      const int step = key == SDL_SCANCODE_UP ? -1 : 1;
+      do selected = (selected + step + Count) % Count;
+      while(selected == Display && !available);
+      confirming = false;
+      message = nullptr;
+    }
+    if(key != SDL_SCANCODE_RETURN && key != SDL_SCANCODE_SPACE) return None;
+    if((selected == Quit || selected == Load) && !confirming) {
+      confirming = true;
+      message = nullptr;
+      return None;
+    }
+    confirming = false;
+    return static_cast<Action>(selected);
+  }
+
+  // The same straight-alpha pixel surface works with the Vulkan and SDL presenters.
+  bool draw(bool available, bool enabled, bool fullscreen) {
+    pixels.resize(Width * Height);
+    auto* surface = SDL_CreateSurfaceFrom(Width, Height, SDL_PIXELFORMAT_ARGB8888, pixels.data(), Width * 4);
+    if(!surface) return false;
+    auto* r = SDL_CreateSoftwareRenderer(surface);
+    if(!r) {
+      SDL_DestroySurface(surface);
+      return false;
+    }
+    auto color = [&](unsigned rgb) {
+      SDL_SetRenderDrawColor(r, rgb >> 16, (rgb >> 8) & 255, rgb & 255, 255);
+    };
+    auto box = [&](float x, float y, float w, float h, unsigned rgb) {
+      color(rgb);
+      const SDL_FRect rect{x, y, w, h};
+      SDL_RenderFillRect(r, &rect);
+    };
+    auto label = [&](float x, float y, const char* text, unsigned rgb) {
+      color(rgb);
+      SDL_RenderDebugText(r, x, y, text);
+    };
+    constexpr unsigned ink = 0x101c2c, mint = 0x7ce0c3, ivory = 0xf4f1e7, amber = 0xffc078;
+    SDL_SetRenderDrawColor(r, 5, 11, 22, 152);
+    SDL_RenderClear(r);
+    box(48, 22, 224, 196, ink);
+    box(48, 22, 224, 2, mint);
+    label(62, 35, "snes2DHD", mint);
+    label(210, 35, "PAUSED", amber);
+    const std::array<const char*, Count> names{
+        "Resume", "Save state", "Load state", "Graphics", "Fullscreen", "Close game"};
+    for(int i = 0; i < Count; ++i) {
+      const float y = 54 + 22 * i;
+      const bool active = i == selected;
+      if(active) box(56, y, 208, 20, mint);
+      const auto fg = active ? ink : i == Display && !available ? 0x8195a5u : ivory;
+      label(64, y + 6, names[i], fg);
+      const char* value = i == Display ? (!available ? "Stock" : enabled ? "HD-2D" : "2D")
+          : i == Fullscreen ? (fullscreen ? "On" : "Off") : i == Save ? "F5" : i == Load ? "F9" : "";
+      label(256 - SDL_strlen(value) * 8, y + 6, value, fg);
+    }
+    box(62, 190, 196, 1, 0x30475e);
+    label(62, 199, confirming ? "Enter again to confirm" : message ? message : "Enter select   Esc back",
+          confirming || message ? amber : mint);
+    const bool ok = SDL_RenderPresent(r);
+    SDL_DestroyRenderer(r);
+    SDL_DestroySurface(surface);
+    return ok;
+  }
+};
+
+}  // namespace snes2dhd::detail

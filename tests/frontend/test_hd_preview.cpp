@@ -23,6 +23,41 @@ auto fail(const char* message) -> int {
   return 1;
 }
 
+int check_stock_view() {
+  using namespace snes2dhd;
+  Frame frame;
+  frame.width = 564;
+  for(unsigned scale : {1u, 2u}) {
+    frame.height = 242 * scale;
+    for(bool overscan : {false, true}) {
+      frame.overscan = overscan;
+      const auto view = detail::stock_view(frame);
+      if(view.aspect() != detail::DisplayAspect || view.x != 26 || view.width != 512 ||
+          view.y != (overscan ? 1 : 9) * scale || view.height != (overscan ? 239 : 224) * scale)
+        return fail("NTSC menus and HD gameplay must share the same 4:3 active picture");
+    }
+    frame.height = 288 * scale;
+    for(bool overscan : {false, true}) {
+      frame.overscan = overscan;
+      const auto view = detail::stock_view(frame);
+      const auto quad = view.quad(frame);
+      const auto& first = quad.vertices[3];
+      const auto& last = quad.vertices[1];
+      if(view.aspect() != 4.0f / 3.0f || std::round(first.u * frame.width) != 22 ||
+          std::round(last.u * frame.width) != 534 ||
+          std::round(first.v * frame.height) != (overscan ? 21 : 29) * scale ||
+          std::round(last.v * frame.height) != (overscan ? 260 : 253) * scale)
+        return fail("PAL stock framing must retain the complete active picture at 4:3");
+    }
+  }
+  frame.width = 256;
+  frame.height = 224;
+  const auto view = detail::stock_view(frame);
+  if(view.x || view.y || view.width != 256 || view.height != 224 || view.aspect() != 256.0f / 224)
+    return fail("unbordered stock frames must retain their full viewport");
+  return 0;
+}
+
 int check_stock_backgrounds() {
   using namespace snes2dhd;
   constexpr unsigned size = 32;
@@ -150,6 +185,21 @@ int check_overlay_backgrounds() {
   if(!detail::make_hd_preview(frame, scene::build_scene(state, std::nullopt), aspect).draws.empty())
     return fail("is_stock_2d parity must remain empty preview");
 
+  rule.layers[1].mode = profile::RenderMode::Flat;
+  rule.allow_color_math = true;
+  frame.color_math_used = true;
+  frame.layer_blend[2] = HdBlendMode::Add;
+  std::fill_n(frame.subscreen_rows[2].begin(), size / 2, true);
+  const auto split = detail::make_hd_preview(frame, scene::build_scene(state, profile), aspect);
+  const auto light = std::find_if(split.draws.begin(), split.draws.end(),
+      [](const auto& d) { return d.blend == renderer::PreviewBlend::Add; });
+  const auto text = std::find_if(split.draws.begin(), split.draws.end(),
+      [](const auto& d) { return d.overlay; });
+  if(light == split.draws.end() || text == split.draws.end() || light->overlay ||
+      light->texture != text->texture || text->blend != renderer::PreviewBlend::Normal ||
+      light->vertices[0].v != 0.5f || light->vertices[2].v != 0 ||
+      text->vertices[2].v != 0.5f || text->vertices[2].y != 0 || text->vertices[0].y != -1)
+    return fail("BG3 light and dialogue must use separate rows of the same texture");
   std::puts("hd_preview: overlay_background=ok");
   return 0;
 }
@@ -510,6 +560,15 @@ int check_adjacent_character_clustering() {
     return fail("expected all four sprite pieces for adjacent characters");
   if(shadow_count != 2u)
     return fail("two adjacent characters must emit exactly 2 contact shadows, not merge into 1");
+  auto daylight = scene::build_scene(state, profile);
+  daylight.sunlight = scene::Sunlight::Daylight;
+  const auto projected = detail::make_hd_preview(frame, daylight, detail::DisplayAspect);
+  const auto* cast_head = sprite_draw(projected, 1, true);
+  const auto* cast_legs = sprite_draw(projected, 2, true);
+  if(!cast_head || !cast_legs || cast_head->vertices[0].y >= cast_head->vertices[2].y ||
+      cast_head->vertices[2].y != cast_legs->vertices[0].y ||
+      cast_head->vertices[2].z != cast_legs->vertices[0].z)
+    return fail("a projected silhouette must stay joined where the head and legs meet");
   if(a_head->vertices[0].z != a_legs->vertices[0].z || b_head->vertices[0].z != b_legs->vertices[0].z)
     return fail("each character's own head and legs must share one vertical depth plane");
   if(a_legs->vertices[0].z == b_legs->vertices[0].z)
@@ -567,10 +626,175 @@ int check_adjacent_character_clustering() {
   return 0;
 }
 
+int check_window_light() {
+  using namespace snes2dhd;
+  HdFrame frame;
+  frame.valid = true;
+  frame.width = 64;
+  frame.height = 224;
+  frame.backdrop.resize(64 * 224);
+  for(auto& bg : frame.backgrounds) bg.resize(frame.backdrop.size());
+  frame.priorities = {1, 2, 3, 0, 0};
+  frame.subscreen_rows[2].fill(true);
+  std::fill_n(frame.subscreen_rows[2].begin() + 141, 60, false);
+  profile::Profile profile;
+  profile.game_id = "chrono-trigger-us";
+  auto& rule = profile.scenes.emplace_back();
+  rule.id = "crono_room";
+  rule.allow_color_math = true;
+  rule.layers = {{0, profile::RenderMode::Flat, 0.02f, 30},
+                 {1, profile::RenderMode::Flat, 0.02f, 30},
+                 {2, profile::RenderMode::Flat, 0.02f, 30, true}};
+  FrameState state;
+  state.width = frame.width;
+  state.height = frame.height;
+  const auto scene = scene::build_scene(state, profile);
+  for(int y : {150, 35}) {
+    for(int j = y; j < y + 8; ++j)
+      for(int i = 9; i < 17; ++i)
+        frame.backgrounds[1][j*64+i] = frame.backgrounds[2][j*64+i] = 0xffffffffu;
+    const auto result = detail::make_hd_preview(frame, scene, detail::DisplayAspect);
+    const auto& sun = result.lighting.sunlight;
+    if(std::count_if(result.draws.begin(), result.draws.end(), [](const auto& d){ return d.overlay; }) != 2)
+      return fail("both the dialogue box and its text must bypass post-processing");
+    if(y == 150 && sun[2] == static_cast<float>(scene::Sunlight::Window))
+      return fail("bright dialogue must not create a window light");
+    if(y == 35 && (sun[2] != static_cast<float>(scene::Sunlight::Window) || sun[0] >= 0.5f || sun[1] >= 0.5f))
+      return fail("sunlight must originate at the bright upper-left window");
+  }
+  return 0;
+}
+
+int check_background_animation() {
+  using namespace snes2dhd;
+  scene::Scene scene;
+  scene.sunlight = scene::Sunlight::Daylight;
+  scene.active_scene_id = "leene_square";
+  HdFrame frame;
+  frame.width = 256;
+  frame.height = 224;
+  frame.vram.resize(32768);
+  frame.vram[0] = 0x360;
+  frame.vram[2048] = 0x20c;
+  for(int i : {0, 1}) {
+    frame.bg_layouts[i].mode = 1;
+    frame.bg_layouts[i].screen_size = 1;
+    frame.bg_layouts[i].screen_address = i * 2048;
+    frame.backgrounds[i].resize(256 * 224);
+  }
+  detail::BackgroundAnimation motion;
+  auto render = [&](int tick) {
+    detail::HdPreview preview;
+    preview.draws.emplace_back();
+    for(int i : {0, 1}) preview.textures.push_back({frame.backgrounds[i], 256, 224});
+    motion.apply(preview, frame, scene, tick);
+    return preview;
+  };
+  auto& flag = frame.backgrounds[0];
+  auto& water = frame.backgrounds[1];
+  flag[3] = 0xffff0000;
+  water[4] = 0xff000000;
+  render(0);
+  flag[4] = 0xffff0000;
+  water[4] = water[16] = 0xffffffff;
+  auto first = render(1);
+  if(first.textures[1].pixels[4] != 0xff202020 || first.textures[1].pixels[16] != 0xffffffff ||
+      water[4] != 0xffffffff || first.textures[0].pixels[4] != 0x20ff0000)
+    return fail("smooth only animated tiles and keep source pixels intact");
+  if(render(1).textures[1].pixels[4] != 0xff202020)
+    return fail("pause must hold the same interpolated frame");
+  frame.bg_layouts[1].hoffset = 1;
+  water[3] = water[4];
+  for(unsigned tick = 2; tick <= 8; ++tick) {
+    if((render(tick).textures[1].pixels[3] & 255) != (255 * tick + 4) / 8)
+      return fail("water must follow scrolling and reach the source color on frame eight");
+  }
+  water[3] = 0xff000000;
+  if(render(20).textures[1].pixels[3] != water[3]) return fail("discard stale motion after a frame gap");
+  scene.active_scene_id = "cavern_040";
+  scene.sunlight = scene::Sunlight::Fire;
+  frame.vram[0] = 0x2e0;
+  flag[3] = 0xff000000;
+  render(21);
+  flag[3] = 0xffffffff;
+  if(render(22).textures[0].pixels[3] != 0xff404040) return fail("cave flames have a four-frame cycle");
+  frame.vram[0] = 0x2e1;
+  if(render(23).textures[0].pixels[3] != flag[3]) return fail("a replaced tile must start fresh");
+  return 0;
+}
+
+int check_chrono_layers() {
+  using namespace snes2dhd;
+  HdFrame frame;
+  frame.width = 256;
+  frame.height = 224;
+  frame.valid = true;
+  frame.backdrop.resize(256 * 224);
+  frame.sprites.resize(256 * 224);
+  for(auto& bg : frame.backgrounds) bg.resize(256 * 224, 0xff102030);
+  frame.priorities = {8, 7, 10, 0, 0};
+  profile::Profile profile;
+  profile.game_id = "chrono-trigger-us";
+  auto& rule = profile.scenes.emplace_back();
+  rule.id = "open_08e";
+  rule.allow_color_math = true;
+  rule.layers = {{0, profile::RenderMode::Flat, 0.02f, 28}, {1, profile::RenderMode::Flat, 0.02f, 28},
+                 {2, profile::RenderMode::Flat, 0.02f, 28, true}};
+  FrameState state;
+  state.width = 256;
+  state.height = 224;
+  const auto scene = scene::build_scene(state, profile);
+  if(scene.sunlight != scene::Sunlight::Open) return fail("outdoor location lighting");
+  auto& rows = frame.subscreen_rows[2];
+  std::fill(rows.begin() + 131, rows.begin() + 141, true);
+  std::fill(rows.begin() + 201, rows.end(), true);
+  const auto sky = detail::make_hd_preview(frame, scene, detail::DisplayAspect);
+  if(std::count_if(sky.draws.begin(), sky.draws.end(), [](const auto& draw) { return draw.overlay; }) != 2)
+    return fail("only the dialogue panel and text belong above the landscape");
+  rows.fill(true);
+  frame.layer_blend[2] = HdBlendMode::Add;
+  frame.sprites[1] = 0x01ff0000;
+  Frame stock;
+  stock.width = 564;
+  stock.height = 242;
+  stock.pixels.resize(564 * 242, 0xffaabbcc);
+  const auto cliff = detail::make_hd_preview(frame, scene, detail::DisplayAspect, &stock);
+  if(cliff.terrain.size() != 256 * 224 || cliff.terrain[0] != 0xffaabbcc || cliff.terrain[1] != 0xff102030)
+    return fail("composited waterfall terrain must exclude upright sprites");
+
+  // Simultaneous reward and command panels, including the first four rows of the opening animation.
+  frame.layer_blend[2] = HdBlendMode::Normal;
+  frame.layer_blend[0] = HdBlendMode::Sub;
+  std::fill_n(frame.main_screen.begin() + 8, 24, 0x05);
+  std::fill_n(frame.main_screen.begin() + 182, 4, 0x05);
+  std::fill_n(rows.begin() + 8, 24, false);
+  std::fill_n(rows.begin() + 182, 4, false);
+  const auto start = [](int row) { return (9 + row) * 564 + 26; };
+  stock.pixels[start(8)] = 0x00123456;
+  const auto battle = detail::make_hd_preview(frame, scene, detail::DisplayAspect, &stock);
+  if(battle.draws.empty() || !battle.draws.back().overlay ||
+     battle.textures[battle.draws.back().texture].pixels.data() != battle.battle_ui.data() ||
+     battle.draws.back().vertices != detail::stock_view(stock).quad(stock).vertices ||
+     battle.battle_ui.size() != stock.pixels.size() || battle.battle_ui[start(8)] != 0xff123456 ||
+     battle.battle_ui[start(32)] || battle.battle_ui[start(182)] != 0xffaabbcc || battle.battle_ui[start(186)])
+    return fail("battle windows must use the exact opaque stock rows above the HD scene");
+  for(const auto& draw : battle.draws) {
+    if(draw.blend == renderer::PreviewBlend::Sub)
+      return fail("battle window shading must not subtract from the battlefield");
+  }
+  if(!detail::make_hd_preview(frame, scene, detail::DisplayAspect).draws.empty())
+    return fail("battle windows without a stock frame must fall back safely");
+  frame.subscreen_rows[1].fill(true);
+  if(!detail::make_hd_preview(frame, scene, detail::DisplayAspect, &stock).battle_ui.empty())
+    return fail("ordinary dialogue with subscreen blending must not activate battle framing");
+  return 0;
+}
+
 }  // namespace
 
 int main() {
   using namespace snes2dhd;
+  if(check_stock_view()) return 1;
   if(check_stock_backgrounds()) return 1;
   if(check_overlay_backgrounds()) return 1;
   if(check_shadow_receivers()) return 1;
@@ -579,6 +803,9 @@ int main() {
   if(check_voxel_sprites()) return 1;
   if(check_bg_tile_extrusion()) return 1;
   if(check_adjacent_character_clustering()) return 1;
+  if(check_window_light()) return 1;
+  if(check_background_animation()) return 1;
+  if(check_chrono_layers()) return 1;
   constexpr unsigned size = 32;
   FrameState state;
   state.width = state.height = size;

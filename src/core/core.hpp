@@ -25,6 +25,7 @@ inline constexpr int AudioSampleRate = 48000;
 struct Frame {
   std::vector<std::uint32_t> pixels;  // width*height, row-major, no row padding, XRGB8888
   std::uint32_t width = 0, height = 0;
+  bool overscan = false;
 };
 
 // Loads a ROM file and powers on the SNES. Returns an error message, or "" on success.

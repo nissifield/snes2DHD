@@ -419,6 +419,22 @@ Scene build_scene(const FrameState& frame, const std::optional<profile::Profile>
   scene.width = frame.width;
   scene.height = frame.height;
   scene.active_scene_id = matched->id;
+  if(profile->game_id == "chrono-trigger-us") {
+    scene.seconds = static_cast<float>(frame.frame_index / 60.0);
+    const auto& id = matched->id;
+    scene.sunlight = Sunlight::Clear;
+    if(id == "crono_room" || id == "crono_house" || id.starts_with("window_")) scene.sunlight = Sunlight::Window;
+    else if(id == "leene_square" || id == "leene_bell") scene.sunlight = Sunlight::Daylight;
+    else if(id == "truce_world_map" || id.starts_with("map_")) scene.sunlight = Sunlight::Map;
+    else if(id.starts_with("open_") || id.starts_with("fair_") || id.starts_with("shore_")) scene.sunlight = Sunlight::Open;
+    else if(id.starts_with("forest_")) scene.sunlight = Sunlight::Forest;
+    else if(id.starts_with("cavern_") || id.starts_with("flame_")) scene.sunlight = Sunlight::Fire;
+    else if(id.starts_with("steel_")) scene.sunlight = Sunlight::Steel;
+    else if(id.starts_with("moon_") || id.starts_with("night_fair_")) scene.sunlight = Sunlight::Moon;
+    else if(id.starts_with("snow_")) scene.sunlight = Sunlight::Snow;
+    else if(id.starts_with("hearth_") || id.starts_with("fortress_") || id.starts_with("sanctum_"))
+      scene.sunlight = Sunlight::Hearth;
+  }
   scene.camera = Camera{
     matched->camera.fov_deg,
     matched->camera.pitch_deg,

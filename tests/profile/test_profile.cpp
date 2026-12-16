@@ -278,17 +278,20 @@ auto main() -> int {
       check("terranigma scenes count >= 7", p.scenes.size() >= 7);
       if(p.scenes.size() >= 7) {
         check("terranigma crysta_exterior_frozen compound selector + lighting",
-            p.scenes[0].id == "crysta_exterior_frozen" && p.scenes[0].wram_match.size() == 2
+            p.scenes[0].id == "crysta_exterior_frozen"
+            && p.scenes[0].wram_match == std::vector<WramCondition>{{1150, 10}, {1151, 0}, {1732, 64, 64}}
             && p.scenes[0].allow_color_math && p.scenes[0].light.dir_y < 0.0f && p.scenes[0].light.dir_z < 0.0f
             && p.scenes[0].layers.size() == 3 && p.scenes[0].layers[2].overlay
             && p.scenes[0].layers[0].tilt_deg > p.scenes[0].camera.pitch_deg
             && p.scenes[0].layers[1].depth >= 0.0f && p.scenes[0].layers[1].shadow_receiver);
-        check("terranigma crysta_exterior inherited + override",
-            p.scenes[1].id == "crysta_exterior" && p.scenes[1].wram_addr == 1150 && p.scenes[1].wram_value == 10
+        check("terranigma crysta_exterior inherited lighting",
+            p.scenes[1].id == "crysta_exterior"
+            && p.scenes[1].wram_match == std::vector<WramCondition>{{1150, 10}, {1151, 0}}
             && p.scenes[1].camera.fov_deg > 40.0f && p.scenes[1].layers[0].tilt_deg > p.scenes[1].camera.pitch_deg
             && p.scenes[1].light.dir_y < 0.0f && p.scenes[1].light.dir_z < 0.0f);
         check("terranigma crysta_elders_hall interior preset",
-            p.scenes[4].id == "crysta_elders_hall" && p.scenes[4].wram_addr == 1150 && p.scenes[4].wram_value == 13
+            p.scenes[4].id == "crysta_elders_hall"
+            && p.scenes[4].wram_match == std::vector<WramCondition>{{1150, 13}, {1151, 0}}
             && p.scenes[4].layers[0].tilt_deg > p.scenes[4].camera.pitch_deg
             && p.scenes[4].light.dir_y < 0.0f && p.scenes[4].light.dir_z < 0.0f);
       }

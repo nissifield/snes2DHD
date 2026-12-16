@@ -304,6 +304,10 @@ auto capture_hd_scanline(void* context, const CapturePPU& ppu) -> void {
       static_cast<bool>(ppu.bg1.io.aboveEnable), static_cast<bool>(ppu.bg2.io.aboveEnable),
       static_cast<bool>(ppu.bg3.io.aboveEnable), static_cast<bool>(ppu.bg4.io.aboveEnable),
   };
+  frame.main_screen[y] = static_cast<std::uint8_t>(bg_above[0] | (bg_above[1] << 1) | (bg_above[2] << 2)
+      | (bg_above[3] << 3) | (ppu.obj.io.aboveEnable << 4));
+  for(unsigned layer = 0; layer < bg_above.size(); ++layer)
+    frame.subscreen_rows[layer][y] = !bg_above[layer] && ppu.dac.io.blendMode != 0;
   for(unsigned x = 0; x < HdWidth; ++x) {
     const unsigned offset = y * HdWidth + x;
     const bool visible = !blank && ppu.dac.windowAbove[x];
@@ -730,6 +734,7 @@ const Frame& run_frame() {
   capture.scanline = nullptr;
   capture.context = nullptr;
   instance->frame_condition.wait(lock, [&] { return instance->frame_ready; });
+  instance->frame.overscan = ares::SuperFamicom::ppuPerformanceImpl.overscan();
   if(instance->hd_enabled) {
     finish_hd_frame(*instance);
   } else {

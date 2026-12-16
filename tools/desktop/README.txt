@@ -1,0 +1,53 @@
+snes2DHD  /  Desktop Preview 1
+Chrono Trigger US and Terranigma PAL/EU
+Linux x86-64  ·  Fedora 45  ·  SDL3 + Vulkan
+
+FIRST RUN
+
+Keep the extracted folder together. Open a terminal in it and run
+
+    python3 launcher.py
+
+The launcher needs Python 3.11+, PyGObject and GTK 4.10+. The emulator
+needs SDL3. HD-2D needs a Vulkan driver. On Fedora 45 the desktop packages
+are SDL3, python3-gobject, gtk4 and vulkan-loader. Install the Vulkan
+driver for your GPU if needed.
+
+For an applications menu shortcut, run python3 install.py after moving
+the folder to its permanent location. The shortcut points to this copy.
+
+PLAY
+
+Choose Open ROM… and select your own .sfc or .smc in a writable folder.
+The launcher matches the file to a profile, including supported revisions
+of Schala Edition v2.2 and Terranigma Redux v1.9.3. Other revisions can
+play in Stock 2D. This package contains no games or saves.
+
+Enable HD-2D and choose Start game. Some title, setup and menu screens
+use Stock 2D automatically. Try F2 in the sunlit bedroom in Chrono Trigger
+or outside the Elder's house in Crysta. Both views share the same game.
+
+    F2              Switch between HD-2D and Stock 2D
+    F11             Toggle fullscreen
+    Esc / Guide     Open the pause menu
+    F5 / F9         Replace the quick save / load it
+
+See Controls in the launcher for the keyboard and gamepad layout.
+Close the game to return to the launcher.
+
+SAVES AND UPGRADES
+
+Resume state opens your last quick save. Quick saves use .state next to
+the ROM. In-game saves use a separate .srm file. Back up both before
+changing builds. Save states may be incompatible across preview versions.
+Recent files and preferences live in $XDG_CONFIG_HOME/snes2dhd/desktop.json
+or ~/.config/snes2dhd/desktop.json.
+
+FEEDBACK AND SOURCE
+
+https://github.com/nissifield/snes2DHD/releases/tag/desktop-preview-1
+https://github.com/nissifield/snes2DHD/issues/new/choose
+
+For visual issues, include the scene, your GPU, whether F2 helps and the
+first eight characters of the ROM's SHA-256. Keep ROMs and saves private.
+See NOTICE for credits and licences.

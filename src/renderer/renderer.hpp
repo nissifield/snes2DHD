@@ -34,6 +34,7 @@ struct LightingUniforms {
   float dof = 0.0f;
   float tilt_shift = 0.0f;
   float _pad = 0.0f;
+  std::array<float, 4> sunlight{};  // Source UV, Sunlight mode and emulated seconds.
 
   bool operator==(const LightingUniforms&) const = default;
 };

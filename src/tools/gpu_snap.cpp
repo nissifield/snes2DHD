@@ -238,8 +238,8 @@ int main(int argc, char** argv) {
   const auto& hf = snes2dhd::last_hd_frame();
   const auto& fs = snes2dhd::last_frame_state();
   const auto scene = snes2dhd::scene::build_scene(fs, res.profile);
-  constexpr float hd_aspect = 4.0f / 3.0f;
-  const auto preview = snes2dhd::detail::make_hd_preview(hf, scene, hd_aspect);
+  constexpr float hd_aspect = snes2dhd::detail::DisplayAspect;
+  const auto preview = snes2dhd::detail::make_hd_preview(hf, scene, hd_aspect, last);
 
   std::printf("SNAP valid=%d hd=%ux%u scene=%s stock=%d draws=%zu",
       static_cast<int>(hf.valid), hf.width, hf.height,
@@ -287,13 +287,12 @@ int main(int argc, char** argv) {
         std::vector<std::uint8_t> rgba;
         if(!stock_out.empty()) {
           constexpr snes2dhd::renderer::Mat4 identity{{1,0,0,0, 0,1,0,0, 0,0,1,0, 0,0,0,1}};
-          constexpr snes2dhd::renderer::PreviewDraw stock_quad{{
-              snes2dhd::renderer::Vertex{-1, -1, 0, 0, 1}, {1, -1, 0, 1, 1},
-              {1, 1, 0, 1, 0}, {-1, 1, 0, 0, 0}}};
+          const auto view = snes2dhd::detail::stock_view(*last);
+          const auto stock_quad = view.quad(*last);
           const snes2dhd::renderer::PreviewTexture stock_tex{
               last->pixels, static_cast<int>(last->width), static_cast<int>(last->height)};
           if(!gpu.render_offscreen(std::span(&stock_tex, 1), std::span(&stock_quad, 1), identity, {}, false,
-                                   static_cast<float>(last->width) / static_cast<float>(last->height),
+                                   view.aspect(),
                                    out_w, out_h, rgba)
               || !write_ppm(stock_out, out_w, out_h, rgba)) {
             std::fprintf(stderr, "stock capture failed: %s\n", gpu.last_error().c_str());

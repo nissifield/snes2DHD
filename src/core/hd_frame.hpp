@@ -32,6 +32,8 @@ struct HdFrame {
   std::uint16_t width = 0, height = 0;
   // Row-major 0xAARRGGBB at native SNES resolution. Alpha zero is transparent.
   std::array<std::vector<std::uint32_t>, 4> backgrounds;
+  std::array<std::array<bool, 240>, 4> subscreen_rows{};
+  std::array<std::uint8_t, 240> main_screen{};  // TM ($212C) before each visible row is composited.
   std::vector<std::uint32_t> sprites;  // Alpha is the owning OAM index plus one (BG-occluded pixels masked out).
   std::array<HdSpriteBox, 128> sprite_boxes{};  // Unoccluded per-OAM bounds before BG priority masking.
   std::vector<std::uint32_t> backdrop;

@@ -10,6 +10,12 @@ Each scene can specify `camera`, `light`, `layers`, `sprites`, `tiles`, `mode7_h
 
 In the current HD preview, a sprite's `stock2d` mode retains the default billboard behavior. It does not composite that sprite's original stock pixels separately. A visible non-overlay `stock2d` background selects the stock renderer for the whole frame.
 
+For games such as Chrono Trigger that reuse a background for both light and
+dialogue, set `mode: "flat"`, `overlay: true` and enable scene color math.
+The renderer keeps the main screen rows flat and applies the layer depth,
+tilt and blending to subscreen rows. Use `mode: "stock2d"` with `overlay: true`
+to keep every row in screen space.
+
 Validate authored profiles with Python and the `jsonschema` package, called `python3-jsonschema` on Fedora.
 
 ```sh
