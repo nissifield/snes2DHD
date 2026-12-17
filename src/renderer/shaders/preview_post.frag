@@ -1,4 +1,5 @@
 #version 450
+#extension GL_EXT_control_flow_attributes : require
 
 layout(location = 0) in vec2 texcoord;
 layout(location = 0) out vec4 color;
@@ -84,10 +85,10 @@ void main() {
 
     vec2 texel_size = 1.0 / vec2(textureSize(scene_color, 0));
 
+    float raw_depth = texture(scene_depth, texcoord).r;
     // Sample a Vogel disk on the scenery, keeping the focus plane fixed.
     // Negative depth keeps character silhouettes sharp.
     if (effects.y > 0.0 || effects.z > 0.0) {
-        float raw_depth = texture(scene_depth, texcoord).r;
         // A sprite or doorway crossing screen center must not refocus the whole scene.
         float focus = effects.w;
         if (raw_depth > 0.0) {
@@ -104,7 +105,8 @@ void main() {
                 float w_sum = 1.0;
                 const float golden = 2.39996323;
                 const int taps = 16;
-                for (int i = 1; i <= taps; ++i) {
+                // Constant disk offsets let the driver fold the trig and square roots.
+                [[unroll]] for (int i = 1; i <= taps; ++i) {
                     float fi = float(i);
                     float r = sqrt(fi / float(taps)) * max_radius;
                     float a = fi * golden;
@@ -132,7 +134,7 @@ void main() {
     }
 
     if (sunlight.z > 0.0) {
-        float z = texture(scene_depth, texcoord).r;
+        float z = raw_depth;
         float exposure = 0.68;
         if (sunlight.z == 4.0 || sunlight.z == 6.0 || sunlight.z == 10.0) exposure = 0.78;
         if (sunlight.z == 7.0 || sunlight.z == 11.0) exposure = 0.60;

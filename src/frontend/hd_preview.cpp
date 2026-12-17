@@ -463,7 +463,13 @@ HdPreview make_hd_preview(const HdFrame& frame, const scene::Scene& scene, float
     return slot;
   };
   const Bounds full{0, 0, width, height};
-  const auto backdrop = add_texture(frame.backdrop, width, height);
+  // Most scenes use one solid backdrop. Keep the full image for scanline
+  // colour changes and window masks, even if only one pixel differs.
+  const auto backdrop_pixels = std::span(frame.backdrop);
+  const bool solid = std::all_of(backdrop_pixels.begin(), backdrop_pixels.end(),
+      [color = backdrop_pixels.front()](auto p) { return p == color; });
+  const auto backdrop = solid ? add_texture(backdrop_pixels.first(1), 1, 1)
+                              : add_texture(backdrop_pixels, width, height);
   geometry.planes.push_back({-1, 0.75f, 0.0f, true});
   surfaces.push_back({backdrop, -1, 0.75f, 0.0f, 0, 0, full, false, 1.0f, false, false});
 

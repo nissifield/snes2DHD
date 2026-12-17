@@ -7,7 +7,7 @@ layout(location = 3) in vec3 world_pos;
 layout(set = 2, binding = 0) uniform sampler2D image;
 layout(set = 3, binding = 0, std140) uniform DrawSettings {
     vec4 light;
-    vec4 flags; // sprite ID, shadow, sampling (0 stock, 1 pixel, 2 terrain), repeat
+    vec4 flags; // sprite ID, shadow, sampling (0 stock, 1 pixel, 2 terrain, 3 anisotropic), repeat
     vec4 sunlight;
 };
 
@@ -47,13 +47,20 @@ vec3 reversal(vec4 lo, vec4 mid, vec4 hi) {
     return 0.5 * (sign(a) + sign(b)) * min(abs(a), abs(b));
 }
 
+// All source images have one mip level. Only anisotropic sampling needs
+// explicit gradients, taken before the coordinate wraps at the map edge.
+vec4 sample_layer(vec2 uv, vec2 dx, vec2 dy) {
+    if (flags.z == 3.0) return textureGrad(image, uv, dx, dy);
+    return textureLod(image, uv, 0.0);
+}
+
 void main() {
     vec2 uv = flags.w > 0.0 ? fract(texcoord) : texcoord;
     ivec2 dims = textureSize(image, 0);
     vec2 size = vec2(dims);
     vec2 dx = dFdx(texcoord), dy = dFdy(texcoord);
     // Ownership and holes always come from an exact source pixel.
-    bool terrain = flags.z == 2.0;
+    bool terrain = flags.z >= 2.0;
     vec4 texel = terrain ? texelFetch(image, clamp(ivec2(uv * size), ivec2(0), dims - 1), 0)
                          : texture(image, uv);
     vec2 footprint = fwidth(texcoord * size);
@@ -102,7 +109,9 @@ void main() {
     float alpha = is_sprite ? 1.0 : texel.a;
 
     // Full ambient (1.0) passes unattenuated sRGB through for crisp BG3 overlays and unlit scenes.
-    if (light.x >= 0.999 && light.x <= 1.001) {
+    // A solid black backdrop also has zero reflectance, haze and emission.
+    if ((light.x >= 0.999 && light.x <= 1.001) ||
+        (!is_sprite && dims == ivec2(1) && texel.rgb == vec3(0.0))) {
         color = vec4(texel.rgb, alpha);
         depth = is_sprite ? -view_depth : view_depth;
         return;
@@ -118,33 +127,37 @@ void main() {
     }
 
     vec2 ts = 1.0 / size;
-    vec4 left = textureGrad(image, uv - vec2(ts.x, 0.0), dx, dy);
-    vec4 right = textureGrad(image, uv + vec2(ts.x, 0.0), dx, dy);
-    vec4 up = textureGrad(image, uv - vec2(0.0, ts.y), dx, dy);
-    vec4 down = textureGrad(image, uv + vec2(0.0, ts.y), dx, dy);
-    vec2 offset = fract(uv * size) - 0.5;
-    vec2 radius = clamp(footprint * (is_sprite ? 0.5 : 0.85), vec2(0.001), vec2(0.5));
-    if (terrain) {
-        // Follow the compressed axis, with a gradual transition as the
-        // projected footprint grows. Remap within each pixel before sampling.
-        vec2 span = sqrt(dx * dx + dy * dy) * size;
-        vec2 stretch = span / max(min(span.x, span.y), 0.001);
-        vec2 compression = smoothstep(1.02, 1.65, stretch);
-        radius = mix(radius, vec2(0.5), compression);
-        vec2 weight = edge_weight(offset, radius);
-        vec2 coord = uv + (sign(offset) * weight - offset) * ts;
-        vec4 filtered = textureGrad(image, coord, dx, dy);
-        if (filtered.a == texel.a) {
-            // Reuse the four lighting taps to damp alternating detail without
-            // spreading hidden colours across holes or layer boundaries.
-            vec2 amount = 0.065 + 0.15 * compression + 0.10 * smoothstep(0.20, 0.60, span);
-            texel.rgb = filtered.rgb + amount.x * reversal(left, filtered, right)
-                                     + amount.y * reversal(up, filtered, down);
+    vec4 left = texel, right = texel, up = texel, down = texel;
+    // Uniform backdrops have no texture edges or surface relief.
+    if (dims != ivec2(1)) {
+        left = sample_layer(uv - vec2(ts.x, 0.0), dx, dy);
+        right = sample_layer(uv + vec2(ts.x, 0.0), dx, dy);
+        up = sample_layer(uv - vec2(0.0, ts.y), dx, dy);
+        down = sample_layer(uv + vec2(0.0, ts.y), dx, dy);
+        vec2 offset = fract(uv * size) - 0.5;
+        vec2 radius = clamp(footprint * (is_sprite ? 0.5 : 0.85), vec2(0.001), vec2(0.5));
+        if (terrain) {
+            // Follow the compressed axis, with a gradual transition as the
+            // projected footprint grows. Remap within each pixel before sampling.
+            vec2 span = sqrt(dx * dx + dy * dy) * size;
+            vec2 stretch = span / max(min(span.x, span.y), 0.001);
+            vec2 compression = smoothstep(1.02, 1.65, stretch);
+            radius = mix(radius, vec2(0.5), compression);
+            vec2 weight = edge_weight(offset, radius);
+            vec2 coord = uv + (sign(offset) * weight - offset) * ts;
+            vec4 filtered = sample_layer(coord, dx, dy);
+            if (filtered.a == texel.a) {
+                // Reuse the four lighting taps to damp alternating detail without
+                // spreading hidden colours across holes or layer boundaries.
+                vec2 amount = 0.065 + 0.15 * compression + 0.10 * smoothstep(0.20, 0.60, span);
+                texel.rgb = filtered.rgb + amount.x * reversal(left, filtered, right)
+                                         + amount.y * reversal(up, filtered, down);
+            }
+        } else {
+            vec2 weight = edge_weight(offset, radius);
+            texel.rgb = bandlimited_pixel(texel, offset.x < 0.0 ? left : right,
+                                          offset.y < 0.0 ? up : down, uv, offset, weight, ts);
         }
-    } else {
-        vec2 weight = edge_weight(offset, radius);
-        texel.rgb = bandlimited_pixel(texel, offset.x < 0.0 ? left : right,
-                                      offset.y < 0.0 ? up : down, uv, offset, weight, ts);
     }
 
     // Convert SNES sRGB pixel art into linear space for rich physically-based Octopath lighting.

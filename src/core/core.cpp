@@ -75,7 +75,6 @@ struct HeadlessPlatform : ares::Platform {
   unsigned hd_rows = 0;
   std::array<std::vector<std::uint32_t>, 16> hd_palette;
   std::array<std::uint8_t, 544> hd_oam{};
-  std::array<std::uint16_t, 32768> hd_vram{};
   std::array<std::uint16_t, 32768> hd_mode7_vram{};
   std::array<std::uint16_t, 256> hd_mode7_palette{};
   std::array<std::uint16_t, 8> hd_mode7_transform{};
@@ -287,8 +286,8 @@ auto capture_hd_scanline(void* context, const CapturePPU& ppu) -> void {
     platform.hd_mode7_transform = mode7_transform;
     capture_hd_scene(platform, ppu, y, mode7);
     if(mode7) capture_mode7_map(platform, ppu, colors);
-    std::copy_n(ppu.vram.data, platform.hd_vram.size(), platform.hd_vram.begin());
-    frame.vram.assign(platform.hd_vram.begin(), platform.hd_vram.end());
+    // Share one snapshot between sprite tile capture and background extrusion.
+    frame.vram.assign(ppu.vram.data, ppu.vram.data + 32768);
     platform.hd_has_scene = true;
   }
 
@@ -384,7 +383,7 @@ auto finish_hd_frame(HeadlessPlatform& platform) -> void {
     const unsigned byte_address = base + ((attr & 1u) ? 0x2000u + gap : 0u) + tile * 32u;
     for(unsigned j = 0; j < 32u; j += 2u) {
       const unsigned offset = (byte_address + j) & 0xffffu;
-      const auto word = platform.hd_vram[offset / 2u];
+      const auto word = frame.vram[offset / 2u];
       tap.record_mem_write(0, MemorySpace::Vram, offset, static_cast<std::uint8_t>(word));
       tap.record_mem_write(0, MemorySpace::Vram, offset + 1u, static_cast<std::uint8_t>(word >> 8u));
     }

@@ -572,6 +572,7 @@ bool GpuPresenter::render_offscreen(std::span<const PreviewTexture> textures, st
   }
   const float ambient = bounded(lighting.ambient, 1.0f, 1.0f);
   const auto& sun = lighting.sunlight;
+  const float terrain_mode = s.terrain_sampler == s.linear_sampler ? 2.0f : 3.0f;
   float active_blend_scale = -1.0f;
   for(std::size_t i = 0; i < draws.size(); ++i) {
     const auto& draw = draws[i];
@@ -607,7 +608,7 @@ bool GpuPresenter::render_offscreen(std::span<const PreviewTexture> textures, st
     // Orthographic battle framing keeps its original sampling.
     const bool terrain = hd && view_proj.m[11] != 0.0f
         && !draw.sprite_tag && !draw.shadow && draw.blend == PreviewBlend::Normal && draw_ambient < 0.999f;
-    const float sampling = terrain ? 2.0f : (hd ? 1.0f : 0.0f);
+    const float sampling = terrain ? terrain_mode : (hd ? 1.0f : 0.0f);
     const SDL_GPUTextureSamplerBinding image{s.images[draw.texture].texture, terrain ? s.terrain_sampler : s.sampler};
     SDL_BindGPUFragmentSamplers(pass, 0, &image, 1);
     const float uniforms[] = {draw_ambient, direction[0], direction[1], direction[2],

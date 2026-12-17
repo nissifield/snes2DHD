@@ -254,6 +254,16 @@ int check_shadow_receivers() {
   if(sprite->shadow_receiver || shadow->shadow_receiver)
     return fail("sprite and shadow draws must not be shadow receivers");
 
+  const auto& flat = preview.textures[backdrop->texture];
+  if(flat.width != 1 || flat.height != 1 || flat.pixels.size() != 1 || flat.pixels.front() != frame.backdrop.front())
+    return fail("solid backdrop should upload one pixel");
+  frame.backdrop.back() ^= 1u;
+  const auto masked = detail::make_hd_preview(frame, scene::build_scene(state, profile), 1.0f);
+  const auto& full = masked.textures.at(backdrop->texture);
+  if(full.width != size || full.height != size || full.pixels.size() != frame.backdrop.size() ||
+      full.pixels.back() != frame.backdrop.back())
+    return fail("a single different backdrop pixel must preserve the full texture");
+
   std::puts("hd_preview: shadow_receivers=ok");
   return 0;
 }
