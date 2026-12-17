@@ -48,3 +48,23 @@ build/snes2dhd-gpu-snap --profile "$PROFILE" --load-state "$STATE" \
 - Walk across the frame at 720p, 1080p and 1440p. Check the outline against bright and dark tiles. Keep the focus band steady.
 - Check the Gato command panel and a dialogue transition. Compare the same Stock 2D frames byte for byte.
 - After changing GLSL, run `python3 src/renderer/shaders/generate_spirv.py` and rebuild. The desktop binary uses the generated header.
+
+## Terrain motion comparison (#75)
+
+**Keep the Preview 3 radius of 0.85.** Increasing it to 1.0 slightly softened detail. The hybrid’s extra taps missed most of the grass and cobbles that prompted the experiment. See [builds and timing results](playtesting.md#terrain-filtering-playtest-75).
+
+To separate movement from game animation, shift a single view by a quarter display pixel on both axes between nine renders. Measure the mean absolute second difference of successive RGB values over the central 80% of each dimension. This responds to abrupt changes, including ordinary moving edges. Use horizontal and vertical neighbour contrast in the first view to check how much still detail was lost.
+
+Across the four scenes at 1440 × 1080 and 1920 × 1440, the projected 2×2 variant reduced this motion measure by 2.6–6.3% and neighbour contrast by 0.25–0.81%. Crysta at 1080p showed the largest reduction in each. The repeating grass pattern was already present in the still frame.
+
+For a second check, sample the same screen regions during 36 frames of matched walking. The table reports the mean absolute second difference in 8-bit RGB units at 1440 × 1080. Lower values can also come from softer edges.
+
+| Region | Preview 3 | Projected 2×2 | Hybrid |
+| --- | --- | --- | --- |
+| Leene Square cobbles | 38.51 | 37.96 | 37.96 |
+| Leene Square awning | 30.29 | 29.92 | 29.92 |
+| Truce map grass | 33.26 | 32.92 | 32.92 |
+| Crysta grass | 53.00 | 52.41 | 52.41 |
+| Elder’s hall floorboards | 9.60 | 9.60 | 9.60 |
+
+At 1440p the projected variant reduced the walking measure by at most 1.1%. The hybrid matched it to two decimal places in each region at both sizes. At 1080p the hybrid changed 0.24% of the Leene Square still, 0% of Truce, 0.12% of Crysta and 0.83% of the hall compared with the projected variant. The largest changes clustered around the stalls, the left edge of Crysta and the hall walls. Neither experiment showed enough benefit in motion to justify changing the default.
