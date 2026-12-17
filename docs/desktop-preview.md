@@ -1,6 +1,15 @@
-# Desktop Preview 1
+# Desktop Preview 2 · Pixel Focus
 
-[Release and screenshots](https://github.com/nissifield/snes2DHD/releases/tag/desktop-preview-1) · [Source tree](https://github.com/nissifield/snes2DHD/tree/desktop-preview-1)
+[Release and screenshots](https://github.com/nissifield/snes2DHD/releases/tag/desktop-preview-2) · [Source tree](https://github.com/nissifield/snes2DHD/tree/desktop-preview-2)
+
+## What changed
+
+- **Character detail.** Crono’s hair and clothing keep their square steps at fractional display scales. A narrow filter blends colours only within the same sprite. It leaves transparent gaps and neighbouring characters alone.
+- **Depth and focus.** Distant scenery softens first, with a lighter blur at the bottom of the frame. The focus stays fixed as characters move through the scene. Background blur excludes sprite colours to prevent halos.
+- **Two game profiles.** Chrono Trigger brings tilt-shift back to the fair and uses a gentler setting on the map. Terranigma uses the same focus effect with its own lighting, strongest in Crysta and lighter in interiors.
+- **Text and menus.** Stock 2D and UI overlays retain nearest-neighbour sampling. Gato’s command window still uses the original battle panel.
+
+See the [pixel focus reference](./pixel-focus.md) for tuning and test instructions. [Compare the source with Desktop Preview 1](https://github.com/nissifield/snes2DHD/compare/desktop-preview-1...desktop-preview-2).
 
 ## Install on Fedora 45
 

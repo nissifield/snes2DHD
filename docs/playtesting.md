@@ -4,7 +4,7 @@ The Linux build supports stock 2D playback, audio, save states and Controller 1 
 
 ## Get the desktop preview
 
-Download [Desktop Preview 1](https://github.com/nissifield/snes2DHD/releases/tag/desktop-preview-1) for Fedora 45 on Linux x86-64. Extract the desktop archive and run `python3 launcher.py` in the extracted folder. Select your own legally obtained ROM and enable HD-2D. The launcher recognises supported revisions by file hash. A matching source archive and SHA256SUMS are on the same release page.
+Download [Desktop Preview 2](https://github.com/nissifield/snes2DHD/releases/tag/desktop-preview-2) for Fedora 45 on Linux x86-64. Extract the desktop archive and run `python3 launcher.py` in the extracted folder. Select your own legally obtained ROM and enable HD-2D. The launcher recognises supported revisions by file hash. A matching source archive and SHA256SUMS are on the same release page.
 
 ## Check your ROM revision
 

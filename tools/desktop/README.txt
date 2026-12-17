@@ -1,6 +1,15 @@
-snes2DHD  /  Desktop Preview 1
+snes2DHD  /  Desktop Preview 2  /  Pixel Focus
 Chrono Trigger US and Terranigma PAL/EU
 Linux x86-64  ·  Fedora 45  ·  SDL3 + Vulkan
+
+WHAT CHANGED
+
+Character pixels stay square as the camera tilts the scenery. Look for
+softer distant rooftops in Crysta and awnings at the Millennial Fair.
+Press F2 during play to compare the scene with Stock 2D.
+
+Upgrading from Preview 1? Back up your .state and .srm files and extract
+this build into a fresh folder. Use the included profiles and launcher.
 
 FIRST RUN
 
@@ -45,7 +54,7 @@ or ~/.config/snes2dhd/desktop.json.
 
 FEEDBACK AND SOURCE
 
-https://github.com/nissifield/snes2DHD/releases/tag/desktop-preview-1
+https://github.com/nissifield/snes2DHD/releases/tag/desktop-preview-2
 https://github.com/nissifield/snes2DHD/issues/new/choose
 
 For visual issues, include the scene, your GPU, whether F2 helps and the
