@@ -4,7 +4,11 @@
 
 **Press F2 to switch between Stock 2D and HD-2D in the same scene.** This open-source SNES emulator builds a lit 3D scene from the game’s own backgrounds and sprites. Switch views without restarting, patching your game or changing saves.
 
-[**Desktop Preview 1**](https://github.com/nissifield/snes2DHD/releases/tag/desktop-preview-1) · [Download Linux x86-64](https://github.com/nissifield/snes2DHD/releases/download/desktop-preview-1/snes2dhd-desktop-linux-x86_64.tar.gz) · [Quick start](#quick-start) · [Report a visual issue](https://github.com/nissifield/snes2DHD/issues/new/choose)
+[**Desktop Preview 2**](https://github.com/nissifield/snes2DHD/releases/tag/desktop-preview-2) · [Download Linux x86-64](https://github.com/nissifield/snes2DHD/releases/download/desktop-preview-2/snes2dhd-desktop-linux-x86_64.tar.gz) · [Quick start](#quick-start) · [Report a visual issue](https://github.com/nissifield/snes2DHD/issues/new/choose)
+
+## Pixel Focus
+
+Desktop Preview 2 keeps character pixels square while distant scenery softens. Look at Crono’s hair against the awnings and Ark’s outline against the wall. [Read the change notes](https://github.com/nissifield/snes2DHD/tree/desktop-preview-2/docs/desktop-preview.md#what-changed) or [see how the filter works](https://github.com/nissifield/snes2DHD/tree/desktop-preview-2/docs/pixel-focus.md).
 
 ## See the difference
 
@@ -16,7 +20,7 @@ Look at the fountain and the striped awnings. The camera tips the square into pe
 
 | Stock 2D | HD-2D |
 | :---: | :---: |
-| ![Crono at the fountain in Leene Square in Stock 2D](https://github.com/nissifield/snes2DHD/releases/download/desktop-preview-1/view-fair-stock.png) | ![Crono at the fountain in Leene Square in HD-2D](https://github.com/nissifield/snes2DHD/releases/download/desktop-preview-1/view-fair-hd.png) |
+| ![Crono at the fountain in Leene Square in Stock 2D](https://github.com/nissifield/snes2DHD/releases/download/desktop-preview-2/view-fair-stock.png) | ![Crono at the fountain in Leene Square in HD-2D](https://github.com/nissifield/snes2DHD/releases/download/desktop-preview-2/view-fair-hd.png) |
 
 ### Chrono Trigger · Morning in Truce
 
@@ -24,7 +28,7 @@ The renderer locates the bedroom window in the live scene. Light falls across th
 
 | Stock 2D | HD-2D |
 | :---: | :---: |
-| ![Window light in Crono’s bedroom in Stock 2D](https://github.com/nissifield/snes2DHD/releases/download/desktop-preview-1/view-window-stock.png) | ![Window light in Crono’s bedroom in HD-2D](https://github.com/nissifield/snes2DHD/releases/download/desktop-preview-1/view-window-hd.png) |
+| ![Window light in Crono’s bedroom in Stock 2D](https://github.com/nissifield/snes2DHD/releases/download/desktop-preview-2/view-window-stock.png) | ![Window light in Crono’s bedroom in HD-2D](https://github.com/nissifield/snes2DHD/releases/download/desktop-preview-2/view-window-hd.png) |
 
 ### Terranigma · Crysta
 
@@ -32,22 +36,22 @@ In the Elder’s house, selected wall and furniture tiles gain depth. Look at th
 
 | Stock 2D | HD-2D |
 | :---: | :---: |
-| ![Ark beside the dining table in the Elder’s house in Stock 2D](https://github.com/nissifield/snes2DHD/releases/download/desktop-preview-1/view-hall-stock.png) | ![Ark beside the dining table in the Elder’s house in HD-2D](https://github.com/nissifield/snes2DHD/releases/download/desktop-preview-1/view-hall-hd.png) |
+| ![Ark beside the dining table in the Elder’s house in Stock 2D](https://github.com/nissifield/snes2DHD/releases/download/desktop-preview-2/view-hall-stock.png) | ![Ark beside the dining table in the Elder’s house in HD-2D](https://github.com/nissifield/snes2DHD/releases/download/desktop-preview-2/view-hall-hd.png) |
 
 <details>
 <summary>More HD-2D screenshots · Gato, Crysta village and the world map</summary>
 
 **Gato at the fair.** The command window keeps its original lettering and shaded background. The camera faces the battlefield straight on while the window is open.
 
-![Gato battle with Attack, Tech, Item and the HP and MP panel](https://github.com/nissifield/snes2DHD/releases/download/desktop-preview-1/view-gato-hd.png)
+![Gato battle with Attack, Tech, Item and the HP and MP panel](https://github.com/nissifield/snes2DHD/releases/download/desktop-preview-2/view-gato-hd.png)
 
-**Crysta village.** Autumn trees, raised roof tiles and floating rings outside the Elder’s house.
+**Crysta village.** Ark stays sharp while the roof and distant grass soften outside the Elder’s house.
 
-![Ark beside a cottage and autumn trees in Crysta](https://github.com/nissifield/snes2DHD/releases/download/desktop-preview-1/view-crysta-hd.png)
+![Ark beside a cottage and autumn trees in Crysta](https://github.com/nissifield/snes2DHD/releases/download/desktop-preview-2/view-crysta-hd.png)
 
 **Truce.** A gentler camera angle keeps paths and coastlines easy to follow.
 
-![Chrono Trigger world map near Truce](https://github.com/nissifield/snes2DHD/releases/download/desktop-preview-1/view-truce-hd.png)
+![Chrono Trigger world map near Truce](https://github.com/nissifield/snes2DHD/releases/download/desktop-preview-2/view-truce-hd.png)
 
 </details>
 
@@ -59,7 +63,7 @@ In the Elder’s house, selected wall and furniture tiles gain depth. Look at th
 
 The desktop build targets **Fedora 45** with SDL3, Python 3.11+, PyGObject and GTK 4.10+. HD-2D requires Vulkan. The launcher recognises specific file revisions. Other revisions use Stock 2D. No games or saves are included.
 
-The [Chrono Trigger US profile](https://github.com/nissifield/snes2DHD/tree/desktop-preview-1/profiles/chrono-trigger-us) covers the opening, Truce and the fair, including the Gato battle. The launcher also recognises Schala Edition v2.2. The [Terranigma PAL/EU profile](https://github.com/nissifield/snes2DHD/tree/desktop-preview-1/profiles/terranigma-eu) includes Crysta and the Elder’s house, with support for Redux v1.9.3. Later areas use a mix of scene rules and general presets. Neither game has been tested end to end.
+The [Chrono Trigger US profile](https://github.com/nissifield/snes2DHD/tree/desktop-preview-2/profiles/chrono-trigger-us) covers the opening, Truce and the fair, including the Gato battle. The launcher also recognises Schala Edition v2.2. The [Terranigma PAL/EU profile](https://github.com/nissifield/snes2DHD/tree/desktop-preview-2/profiles/terranigma-eu) includes Crysta and the Elder’s house, with support for Redux v1.9.3. Later areas use a mix of scene rules and general presets. Neither game has been tested end to end.
 
 **Esc** or the controller **Guide** button opens the pause menu. **F11** switches fullscreen. **F5** replaces the quick save and **F9** restores it. Quick saves (`.state`) and in-game saves (`.srm`) live beside your ROM. Back up both before changing builds.
 
@@ -79,7 +83,7 @@ The [Chrono Trigger US profile](https://github.com/nissifield/snes2DHD/tree/desk
 
 ## Build and contribute
 
-The showcase is a [tagged preview](https://github.com/nissifield/snes2DHD/tree/desktop-preview-1). For its exact sources and build instructions, see the [desktop guide](https://github.com/nissifield/snes2DHD/tree/desktop-preview-1/docs/desktop-preview.md). You can also try the [original demo scenes](./docs/m2-preview.md) without a commercial game.
+The showcase is a [tagged preview](https://github.com/nissifield/snes2DHD/tree/desktop-preview-2). For its exact sources and build instructions, see the [desktop guide](https://github.com/nissifield/snes2DHD/tree/desktop-preview-2/docs/desktop-preview.md). You can also try the [original demo scenes](./docs/m2-preview.md) without a commercial game.
 
 Built on the [ares SNES core](https://github.com/ares-emulator/ares), snes2DHD reads live layers, sprite priorities and colour effects. A JSON profile selects camera angles, lighting and tiles to raise into geometry. The desktop frontend uses SDL3 and Vulkan. With no matching profile the game runs in Stock 2D.
 
