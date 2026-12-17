@@ -70,7 +70,7 @@ ROM ─► ares SNES core (pinned; small tap patch set in patches/ares/)
   - Background layers → planes at profile-set depth/tilt; tile classes → flat, raised, or voxel blocks.
   - Sprites → billboards (flat) or voxel meshes; multi-tile sprites grouped into one object (grouping rules in the profile).
   - Mode 7 → a textured ground plane in real 3D. Games fake perspective by changing the Mode 7 matrix per scanline, so the profile supplies (or a tool fits) the camera per scene; texture detail stays the SNES's 1024×1024 map unless the profile adds a height/detail map.
-- **Renderer**: SDL3 GPU API (one API, three backends). Lighting, shadows, depth of field, bloom, tilt-shift, palette-accurate colour.
+- **Renderer**: SDL3 GPU API (one API, three backends). Lighting, shadows, depth of field, bloom, tilt-shift, palette-accurate colour. Follow the [pixel focus reference](./pixel-focus.md) for character edges, background depth and UI clarity.
 - **Frontend**: minimal SDL3 app: open ROM, profile on/off toggle (instant A/B), save states, fast-forward. Rewind later.
 
 ### 5.1 Profiles

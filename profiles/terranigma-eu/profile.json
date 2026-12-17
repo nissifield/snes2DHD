@@ -18,7 +18,7 @@
         "dir_y": -0.75,
         "dir_z": -0.55,
         "bloom": 0.28,
-        "dof": 0.26
+        "dof": 0.42
       },
       "allow_color_math": true,
       "layers": [
@@ -577,7 +577,7 @@
         "dir_y": -0.78,
         "dir_z": -0.54,
         "bloom": 0.3,
-        "dof": 0.24
+        "dof": 0.32
       },
       "allow_color_math": true,
       "layers": [
@@ -960,7 +960,7 @@
         "dir_y": -0.78,
         "dir_z": -0.54,
         "bloom": 0.26,
-        "dof": 0.22
+        "dof": 0.34
       },
       "allow_color_math": true,
       "layers": [
@@ -1638,7 +1638,7 @@
         "dir_y": -0.76,
         "dir_z": -0.55,
         "bloom": 0.26,
-        "dof": 0.22
+        "dof": 0.34
       },
       "mode7_hdma_override": false,
       "allow_color_math": true,
@@ -1697,7 +1697,7 @@
         "dir_y": -0.74,
         "dir_z": -0.58,
         "bloom": 0.3,
-        "dof": 0.26
+        "dof": 0.42
       }
     },
     {
@@ -1733,7 +1733,7 @@
         "dir_y": -0.76,
         "dir_z": -0.58,
         "bloom": 0.34,
-        "dof": 0.26
+        "dof": 0.32
       }
     },
     {
@@ -1769,7 +1769,7 @@
         "dir_y": -0.8,
         "dir_z": -0.54,
         "bloom": 0.26,
-        "dof": 0.22
+        "dof": 0.34
       }
     },
     {

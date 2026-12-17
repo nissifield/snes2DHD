@@ -84,16 +84,18 @@ void main() {
 
     vec2 texel_size = 1.0 / vec2(textureSize(scene_color, 0));
 
-    // 20-tap Golden-Angle Vogel Disk Macro Bokeh Tilt-Shift Depth of Field.
+    // Sample a Vogel disk on the scenery, keeping the focus plane fixed.
     // Negative depth keeps character silhouettes sharp.
     if (effects.y > 0.0 || effects.z > 0.0) {
         float raw_depth = texture(scene_depth, texcoord).r;
         // A sprite or doorway crossing screen center must not refocus the whole scene.
         float focus = effects.w;
-        if (raw_depth >= 0.0) {
-            float depth_error = (raw_depth > 0.0 && focus > 0.0) ? abs(raw_depth - focus) : 0.0;
-            float tilt_band = sunlight.z > 0.0 ? smoothstep(0.15, 0.51, abs(texcoord.y - 0.51))
-                                                : smoothstep(0.27, 0.52, abs(texcoord.y - 0.49));
+        if (raw_depth > 0.0) {
+            // Keep the play area in focus for every lighting mode. The
+            // receding scenery softens sooner than the foreground edge.
+            float depth_error = max(raw_depth - focus - 0.08, 0.0);
+            float tilt_band = smoothstep(0.14, 0.50, 0.51 - texcoord.y)
+                            + 0.68 * smoothstep(0.22, 0.50, texcoord.y - 0.51);
             float coc = clamp(effects.y * depth_error * 0.55 + effects.z * tilt_band * 1.05, 0.0, 1.0);
 
             if (coc > 0.015) {
@@ -101,13 +103,16 @@ void main() {
                 vec3 acc = rgb;
                 float w_sum = 1.0;
                 const float golden = 2.39996323;
-                for (int i = 1; i <= 20; ++i) {
+                const int taps = 16;
+                for (int i = 1; i <= taps; ++i) {
                     float fi = float(i);
-                    float r = sqrt(fi / 20.0) * max_radius;
+                    float r = sqrt(fi / float(taps)) * max_radius;
                     float a = fi * golden;
-                    vec2 sample_uv = clamp(texcoord + vec2(cos(a), sin(a)) * r * texel_size, vec2(0.001), vec2(0.999));
-                    if (texture(scene_depth, sample_uv).r < 0.0) continue;
-                    vec3 s = texture(scene_color, sample_uv).rgb;
+                    vec2 sample_uv = texcoord + vec2(cos(a), sin(a)) * r * texel_size;
+                    // Check all four texels used by the linear colour sampler.
+                    // Even a single sprite texel would leave a halo in the blur.
+                    if (any(lessThan(textureGather(scene_depth, sample_uv), vec4(0.0)))) continue;
+                    vec3 s = textureLod(scene_color, sample_uv, 0.0).rgb;
                     float luma = dot(s, vec3(0.2126, 0.7152, 0.0722));
                     float w = 1.0 + 1.5 * luma * luma;
                     acc += s * w;

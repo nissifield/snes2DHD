@@ -18,27 +18,28 @@ float sample_luma(vec4 t) {
     return dot(t.rgb, vec3(0.2126, 0.7152, 0.0722)) * t.a;
 }
 
-// Use the relief samples to join matching stair steps at the projected pixel scale.
-vec3 upscale(vec4 center, vec4 left, vec4 right, vec4 up, vec4 down, vec2 offset, vec2 footprint) {
-    vec4 x = offset.x < 0.0 ? left : right;
-    vec4 y = offset.y < 0.0 ? up : down;
-    // Alpha encodes sprite ownership. Never borrow from another sprite or a hole.
-    if (x == y && x.a == center.a && left != right && up != down) {
-        float coverage = abs(offset.x) + abs(offset.y) - 0.56;
-        float width = max(footprint.x, footprint.y);
-        return mix(center.rgb, x.rgb, clamp(coverage / width + 0.5, 0.0, 1.0));
-    }
-    vec2 w = max(vec2(0.0), 0.5 - (0.5 - abs(offset)) / footprint);
+// Integrate a compact cosine kernel across each texel boundary. Only the
+// edge straddling a display pixel blends, so square steps survive magnification.
+vec3 bandlimited_pixel(vec4 center, vec4 x, vec4 y, vec2 uv, vec2 offset, vec2 radius, vec2 step_uv) {
+    vec2 distance = (0.5 - abs(offset)) / radius;
+    vec2 w = 0.5 - 0.5 * sin(1.570796327 * clamp(distance, 0.0, 1.0));
+    // Alpha holds the sprite ID. Never mix tags, transparent holes or layer edges.
     if (x.a != center.a) w.x = 0.0;
     if (y.a != center.a) w.y = 0.0;
-    return center.rgb + w.x * (x.rgb - center.rgb) + w.y * (y.rgb - center.rgb);
+    vec3 row = mix(center.rgb, x.rgb, w.x);
+    vec3 other = y.rgb;
+    if (w.x * w.y > 0.0) {
+        vec4 corner = textureLod(image, uv + sign(offset) * step_uv, 0.0);
+        if (corner.a == center.a) other = mix(other, corner.rgb, w.x);
+    }
+    return mix(row, other, w.y);
 }
 
 void main() {
     vec2 uv = flags.w > 0.0 ? fract(texcoord) : texcoord;
     vec4 texel = texture(image, uv);
     vec2 size = vec2(textureSize(image, 0));
-    vec2 footprint = clamp(fwidth(texcoord * size), vec2(0.001), vec2(0.5));
+    vec2 footprint = fwidth(texcoord * size);
     if (flags.z == 0.0) {
         color = vec4(texel.rgb, 1.0);
         depth = 0.0;
@@ -80,12 +81,13 @@ void main() {
 
     if (flags.x > 0.0 && round(texel.a * 255.0) != flags.x) discard;
     if (texel.a == 0.0) discard;
-    float alpha = flags.x > 0.0 ? 1.0 : texel.a;
+    bool is_sprite = flags.x > 0.0;
+    float alpha = is_sprite ? 1.0 : texel.a;
 
     // Full ambient (1.0) passes unattenuated sRGB through for crisp BG3 overlays and unlit scenes.
     if (light.x >= 0.999 && light.x <= 1.001) {
         color = vec4(texel.rgb, alpha);
-        depth = view_depth;
+        depth = is_sprite ? -view_depth : view_depth;
         return;
     }
 
@@ -103,9 +105,11 @@ void main() {
     vec4 right = texture(image, uv + vec2(ts.x, 0.0));
     vec4 up = texture(image, uv - vec2(0.0, ts.y));
     vec4 down = texture(image, uv + vec2(0.0, ts.y));
-    if (sunlight.z > 0.0) {
-        texel.rgb = upscale(texel, left, right, up, down, fract(uv * size) - 0.5, footprint);
-    }
+    // Sampling follows the layer, independently of the profile's lighting.
+    vec2 offset = fract(uv * size) - 0.5;
+    vec2 radius = clamp(footprint * (is_sprite ? 0.5 : 0.85), vec2(0.001), vec2(0.5));
+    texel.rgb = bandlimited_pixel(texel, offset.x < 0.0 ? left : right,
+                                  offset.y < 0.0 ? up : down, uv, offset, radius, ts);
 
     // Convert SNES sRGB pixel art into linear space for rich physically-based Octopath lighting.
     vec3 albedo = pow(max(texel.rgb, vec3(0.0)), vec3(2.1));
@@ -116,7 +120,6 @@ void main() {
 
     vec3 N = normalize(world_normal);
     vec3 L = normalize(-light.yzw);
-    bool is_sprite = flags.x > 0.0;
 
     // Derive real-time Sobel micro-normal relief from native SNES pixels (zero redrawn art).
     float bump_scale = is_sprite ? 0.35 : 0.80;

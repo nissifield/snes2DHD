@@ -6,7 +6,7 @@ Licensed under **CC BY-SA 4.0**. Contains no ROM data or game art.
 
 Load the profile with the matching PAL ROM. Press **F2** to enable HD-2D and **F11** to toggle fullscreen. When the title says **HD-2D on standby**, the current screen uses stock rendering. HD-2D resumes automatically on supported gameplay screens. **F9** reloads your last **F5** save state.
 
-Stock and HD-2D share a 4:3 display area. The PAL presentation removes the emulator's border padding and retains the game's own masks. Focus stays fixed at the camera target as characters move. The HUD and dialogue render after the lighting and blur passes.
+Stock and HD-2D share a 4:3 display area. The PAL presentation removes the emulator's border padding and retains the game's own masks. The [HD-2D pixel focus reference](../../docs/pixel-focus.md) keeps Ark and NPCs sharp. Distant rooflines soften more than the foreground. Focus stays fixed at the camera target as characters move. The HUD and dialogue render after the lighting and blur passes.
 
 ## What's Tuned Today
 

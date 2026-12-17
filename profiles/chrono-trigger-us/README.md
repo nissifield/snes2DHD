@@ -11,16 +11,18 @@ looks wrong, F2 returns to stock graphics without resetting the game.
 
 The desktop build uses the display's pixel density and keeps the game at
 4:3. At 1440p the game area is 1920×1440. At 4K it is 2880×2160.
-The scene shader smooths diagonal steps between matching colours within
-each layer or sprite. Text overlays and Stock 2D keep nearest sampling.
+Characters keep their square pixels under the shared [HD-2D focus settings](../../docs/pixel-focus.md). A narrow cosine filter blends colours
+only where a display pixel straddles an edge within the same sprite.
+The angled scenery softens into the distance with a lighter tilt-shift
+effect along the bottom edge. Text overlays and Stock 2D keep nearest sampling.
 Exposure follows the Stock 2D palette with a soft roll-off for highlights.
 
 The location word at $7E0100 selects Crono's bedroom ($0002), the ground
 floor ($0001), the 1000 AD world map ($01F0) and Leene Square's market
 ($0005). The house and market use tile hashes to raise selected details.
 The map has a gentler camera angle. The fair market and the bell plaza
-($01B7) use moving sunlight with no bloom, haze, rim light or depth
-blur. The desktop renderer interpolates the fountain and flag tiles over
+($01B7) use moving sunlight with no bloom, haze or rim light.
+The desktop renderer interpolates the fountain and flag tiles over
 eight emulated frames. These tiles stay at a fixed depth as the art changes.
 In Crono's house the renderer finds the bright window beneath the light
 layer and projects rays and drifting dust from it.

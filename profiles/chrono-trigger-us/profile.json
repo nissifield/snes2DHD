@@ -28,7 +28,7 @@
     },
     "panorama": {
       "camera": {"fov_deg": 44, "pitch_deg": 5, "distance": 2.32},
-      "light": {"ambient": 0.88, "dir_x": -0.36, "dir_y": -0.65, "dir_z": -0.67, "bloom": 0.0, "dof": 0.0},
+      "light": {"ambient": 0.88, "dir_x": -0.36, "dir_y": -0.65, "dir_z": -0.67, "bloom": 0.0, "dof": 0.24},
       "allow_color_math": true,
       "layers": [
         {"layer": 0, "mode": "flat", "depth": 0.02, "tilt_deg": 22},
@@ -38,7 +38,7 @@
     },
     "open": {
       "camera": {"fov_deg": 44, "pitch_deg": 5, "distance": 2.22},
-      "light": {"ambient": 0.92, "dir_x": 0.48, "dir_y": -0.76, "dir_z": -0.54, "bloom": 0, "dof": 0.0},
+      "light": {"ambient": 0.92, "dir_x": 0.48, "dir_y": -0.76, "dir_z": -0.54, "bloom": 0, "dof": 0.38},
       "allow_color_math": true,
       "layers": [
         {"layer": 0, "mode": "flat", "depth": 0.02, "tilt_deg": 28},
@@ -49,7 +49,7 @@
     },
     "forest": {
       "camera": {"fov_deg": 44, "pitch_deg": 5, "distance": 2.22},
-      "light": {"ambient": 0.9, "dir_x": 0.46, "dir_y": -0.78, "dir_z": -0.62, "bloom": 0, "dof": 0.0},
+      "light": {"ambient": 0.9, "dir_x": 0.46, "dir_y": -0.78, "dir_z": -0.62, "bloom": 0, "dof": 0.38},
       "allow_color_math": true,
       "layers": [
         {"layer": 0, "mode": "flat", "depth": 0.02, "tilt_deg": 29},
@@ -60,7 +60,7 @@
     },
     "hearth": {
       "camera": {"fov_deg": 44, "pitch_deg": 5, "distance": 2.25},
-      "light": {"ambient": 0.84, "dir_x": -0.4, "dir_y": -0.72, "dir_z": -0.66, "bloom": 0.06, "dof": 0.0},
+      "light": {"ambient": 0.84, "dir_x": -0.4, "dir_y": -0.72, "dir_z": -0.66, "bloom": 0.06, "dof": 0.30},
       "allow_color_math": true,
       "layers": [
         {"layer": 0, "mode": "flat", "depth": 0.02, "tilt_deg": 26},
@@ -71,7 +71,7 @@
     },
     "window": {
       "camera": {"fov_deg": 44, "pitch_deg": 5, "distance": 2.24},
-      "light": {"ambient": 0.78, "dir_x": -0.35, "dir_y": -0.82, "dir_z": -0.55, "bloom": 0.16, "dof": 0.0},
+      "light": {"ambient": 0.78, "dir_x": -0.35, "dir_y": -0.82, "dir_z": -0.55, "bloom": 0.16, "dof": 0.34},
       "allow_color_math": true,
       "layers": [
         {"layer": 0, "mode": "flat", "depth": 0.02, "tilt_deg": 27},
@@ -82,7 +82,7 @@
     },
     "cavern": {
       "camera": {"fov_deg": 44, "pitch_deg": 5, "distance": 2.26},
-      "light": {"ambient": 0.87, "dir_x": -0.42, "dir_y": -0.7, "dir_z": -0.63, "bloom": 0.04, "dof": 0.0},
+      "light": {"ambient": 0.87, "dir_x": -0.42, "dir_y": -0.7, "dir_z": -0.63, "bloom": 0.04, "dof": 0.32},
       "allow_color_math": true,
       "layers": [
         {"layer": 0, "mode": "flat", "depth": 0.02, "tilt_deg": 25},
@@ -93,7 +93,7 @@
     },
     "steel": {
       "camera": {"fov_deg": 44, "pitch_deg": 5, "distance": 2.29},
-      "light": {"ambient": 0.91, "dir_x": 0.34, "dir_y": -0.6, "dir_z": -0.75, "bloom": 0, "dof": 0.0},
+      "light": {"ambient": 0.91, "dir_x": 0.34, "dir_y": -0.6, "dir_z": -0.75, "bloom": 0, "dof": 0.30},
       "allow_color_math": true,
       "layers": [
         {"layer": 0, "mode": "flat", "depth": 0.02, "tilt_deg": 23},
@@ -104,7 +104,7 @@
     },
     "moon": {
       "camera": {"fov_deg": 44, "pitch_deg": 5, "distance": 2.26},
-      "light": {"ambient": 0.9, "dir_x": 0.47, "dir_y": -0.64, "dir_z": -0.73, "bloom": 0, "dof": 0.0},
+      "light": {"ambient": 0.9, "dir_x": 0.47, "dir_y": -0.64, "dir_z": -0.73, "bloom": 0, "dof": 0.34},
       "allow_color_math": true,
       "layers": [
         {"layer": 0, "mode": "flat", "depth": 0.02, "tilt_deg": 25},
@@ -115,7 +115,7 @@
     },
     "snow": {
       "camera": {"fov_deg": 44, "pitch_deg": 5, "distance": 2.28},
-      "light": {"ambient": 0.8, "dir_x": 0.48, "dir_y": -0.73, "dir_z": -0.54, "bloom": 0, "dof": 0.0},
+      "light": {"ambient": 0.8, "dir_x": 0.48, "dir_y": -0.73, "dir_z": -0.54, "bloom": 0, "dof": 0.34},
       "allow_color_math": true,
       "layers": [
         {"layer": 0, "mode": "flat", "depth": 0.02, "tilt_deg": 24},
@@ -126,7 +126,7 @@
     },
     "clear": {
       "camera": {"fov_deg": 44, "pitch_deg": 5, "distance": 2.26},
-      "light": {"ambient": 0.88, "dir_x": -0.38, "dir_y": -0.71, "dir_z": -0.65, "bloom": 0, "dof": 0.0},
+      "light": {"ambient": 0.88, "dir_x": -0.38, "dir_y": -0.71, "dir_z": -0.65, "bloom": 0, "dof": 0.32},
       "allow_color_math": true,
       "layers": [
         {"layer": 0, "mode": "flat", "depth": 0.02, "tilt_deg": 25},
@@ -442,13 +442,13 @@
         {"tile_hash": "efc82af0cc4794ac7564b3a9b71547c38f9e0332d547d8f2c101dbd780561a72", "mode": "voxel", "extrusion_depth": 0.0912},
         {"tile_hash": "f59ca497946a444bda2456b63adf420ced382bb5f35de86fc0ddb358b4b873a0", "mode": "voxel", "extrusion_depth": 0.0912}
       ],
-      "light": {"ambient": 0.92, "dir_x": 0.52, "dir_y": -0.76, "dir_z": -0.54, "bloom": 0.0, "dof": 0.0}
+      "light": {"ambient": 0.92, "dir_x": 0.52, "dir_y": -0.76, "dir_z": -0.54, "bloom": 0.0, "dof": 0.44}
     },
     {
       "id": "leene_bell",
       "preset": "field",
       "wram_match": [{"addr": 256, "value": 183}, {"addr": 257, "value": 1}],
-      "light": {"ambient": 0.92, "dir_x": 0.52, "dir_y": -0.76, "dir_z": -0.54, "bloom": 0.0, "dof": 0.0}
+      "light": {"ambient": 0.92, "dir_x": 0.52, "dir_y": -0.76, "dir_z": -0.54, "bloom": 0.0, "dof": 0.44}
     },
     {"id": "hearth_003", "preset": "hearth", "wram_match": [{"addr": 256, "value": 3}, {"addr": 257, "value": 0}]},
     {"id": "hearth_004", "preset": "hearth", "wram_match": [{"addr": 256, "value": 4}, {"addr": 257, "value": 0}]},

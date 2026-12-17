@@ -5,6 +5,7 @@
 #include <SDL3/SDL.h>
 #include <X11/Xlib.h>
 #include <X11/Xutil.h>
+#undef None  // Xlib macro conflicts with scene::Sunlight::None.
 
 #include <algorithm>
 #include <array>
@@ -114,8 +115,12 @@ int run() {
   const auto stock_before = present(stock, false, stock_pixels[0]);
   if(!stock_before) return 1;
 
-  // Only the upper-left diagonal belongs to the same sprite as the grey centre.
+  // At 101/5 scale the grey texel spans 40.4 to 60.6. Only the left and
+  // top edges share a sprite tag with their bright neighbours.
+  constexpr int extent = 101;
   std::array<std::uint32_t, 25> pattern{};
+  pattern[1] = 0x01eeeeee;
+  pattern[2] = 0x01808080;
   pattern[12] = 0x01808080;
   pattern[7] = pattern[11] = 0x01eeeeee;
   pattern[13] = pattern[17] = 0x02eeeeee;
@@ -127,14 +132,44 @@ int run() {
   renderer::GpuPresenter offscreen;
   std::vector<std::uint8_t> output;
   if(!offscreen.init_offscreen() ||
-     !offscreen.render_offscreen({&texture, 1}, {&sprite, 1}, stock.view_proj, sun, true, 1.0f, 100, 100, output)) {
+     !offscreen.render_offscreen({&texture, 1}, {&sprite, 1}, stock.view_proj, sun, true, 1.0f, extent, extent, output)) {
     std::fprintf(stderr, "offscreen upscale: %s\n", offscreen.last_error().c_str());
     return 1;
   }
-  auto red = [&](int pos) { return output[4 * (100 * pos + pos)]; };
-  if(std::abs(red(50) - 128) > 4 || red(42) < 210 || std::abs(red(57) - red(50)) > 1) {
-    std::fprintf(stderr, "upscaled sprite diagonal, centre, neighbour: %d %d %d\n", red(42), red(50), red(57));
+  auto red = [&](int x, int y) { return output[4 * (extent * y + x)]; };
+  const int centre = red(50, 50);
+  if(std::abs(centre - 128) > 4 || std::abs(red(42, 42) - centre) > 1 ||
+     red(40, 50) < 160 || red(40, 50) > 175 || std::abs(red(60, 60) - centre) > 1) {
+    std::fprintf(stderr, "sprite centre, corner, fractional edge, foreign tag: %d %d %d %d\n",
+                 centre, red(42, 42), red(40, 50), red(60, 60));
     return 1;
+  }
+
+  // Thin stripes should soften above the focus band, even beside a sharp sprite.
+  std::array<std::uint32_t, extent> stripes{};
+  for(int i = 0; i < extent; ++i) stripes[i] = i % 2 ? 0xffeeeeee : 0xff101010;
+  const std::array textures{renderer::PreviewTexture{stripes, extent, 1}, texture};
+  sprite.texture = 1;
+  const std::array draws{stock_quad, sprite};
+  auto contrast = [&](int y) { return std::abs(red(70, y) - red(71, y)); };
+  sun.dof = 1.0f; // Identity projection keeps depth at focus and tone mapping active in both frames.
+  // Terranigma uses the base lighting path. Both games use the same lens.
+  for(const auto mode : {scene::Sunlight::None, scene::Sunlight::Daylight}) {
+    sun.sunlight[2] = static_cast<float>(mode);
+    sun.tilt_shift = 0.0f;
+    auto render = [&] {
+      return offscreen.render_offscreen(textures, draws, stock.view_proj, sun, true, 1.0f, extent, extent, output);
+    };
+    if(!render()) return 1;
+    const auto sprite_edge = red(40, 3);
+    sun.tilt_shift = 1.0f;
+    if(!render()) return 1;
+    const int focused = contrast(50), distant = contrast(18), near = contrast(82);
+    if(focused < 120 || distant > focused / 2 || near <= distant || red(40, 3) != sprite_edge) {
+      std::fprintf(stderr, "lens %d centre/far/near: %d/%d/%d, sprite edge before/after: %d/%d\n",
+                   int(mode), focused, distant, near, sprite_edge, red(40, 3));
+      return 1;
+    }
   }
 
   HdFrame frame;
