@@ -4,15 +4,15 @@
 
 **Press F2 to switch between Stock 2D and HD-2D in the same scene.** This open-source SNES emulator builds a lit 3D scene from the game’s own backgrounds and sprites. Switch views without restarting, patching your game or changing saves.
 
-[**Desktop Preview 2**](https://github.com/nissifield/snes2DHD/releases/tag/desktop-preview-2) · [Download Linux x86-64](https://github.com/nissifield/snes2DHD/releases/download/desktop-preview-2/snes2dhd-desktop-linux-x86_64.tar.gz) · [Quick start](#quick-start) · [Report a visual issue](https://github.com/nissifield/snes2DHD/issues/new/choose)
+[**Desktop Preview 3**](https://github.com/nissifield/snes2DHD/releases/tag/desktop-preview-3) · [Download Linux x86-64](https://github.com/nissifield/snes2DHD/releases/download/desktop-preview-3/snes2dhd-desktop-linux-x86_64.tar.gz) · [Quick start](#quick-start) · [Report a visual issue](https://github.com/nissifield/snes2DHD/issues/new/choose)
 
-## Pixel Focus
+## Smoother audio and fullscreen play
 
-Desktop Preview 2 keeps character pixels square while distant scenery softens. Look at Crono’s hair against the awnings and Ark’s outline against the wall. [Read the change notes](https://github.com/nissifield/snes2DHD/tree/desktop-preview-2/docs/desktop-preview.md#what-changed) or [see how the filter works](https://github.com/nissifield/snes2DHD/tree/desktop-preview-2/docs/pixel-focus.md).
+Desktop Preview 3 keeps game audio moving when the GPU falls behind. On high-resolution displays, HD-2D can reduce the scene resolution to keep pace. Press **F3** during gameplay to try different levels of anisotropic filtering on angled scenery. [Read the change notes](https://github.com/nissifield/snes2DHD/blob/desktop-preview-3/docs/desktop-preview.md#what-changed).
 
 ## See the difference
 
-Each pair shows one emulated frame rendered twice at 1440 × 1080. The banner is concept art. The screenshots below come directly from the preview’s Vulkan renderer.
+Each pair shows one emulated frame rendered twice at 1440 × 1080. The banner is concept art. These screenshots show Desktop Preview 2, before the new scenery filter and automatic resolution changes.
 
 ### Chrono Trigger · Millennial Fair
 
@@ -63,7 +63,7 @@ In the Elder’s house, selected wall and furniture tiles gain depth. Look at th
 
 The desktop build targets **Fedora 45** with SDL3, Python 3.11+, PyGObject and GTK 4.10+. HD-2D requires Vulkan. The launcher recognises specific file revisions. Other revisions use Stock 2D. No games or saves are included.
 
-The [Chrono Trigger US profile](https://github.com/nissifield/snes2DHD/tree/desktop-preview-2/profiles/chrono-trigger-us) covers the opening, Truce and the fair, including the Gato battle. The launcher also recognises Schala Edition v2.2. The [Terranigma PAL/EU profile](https://github.com/nissifield/snes2DHD/tree/desktop-preview-2/profiles/terranigma-eu) includes Crysta and the Elder’s house, with support for Redux v1.9.3. Later areas use a mix of scene rules and general presets. Neither game has been tested end to end.
+The [Chrono Trigger US profile](https://github.com/nissifield/snes2DHD/tree/desktop-preview-3/profiles/chrono-trigger-us) covers the opening, Truce and the fair, including the Gato battle. The launcher also recognises Schala Edition v2.2. The [Terranigma PAL/EU profile](https://github.com/nissifield/snes2DHD/tree/desktop-preview-3/profiles/terranigma-eu) includes Crysta and the Elder’s house, with support for Redux v1.9.3. Later areas use a mix of scene rules and general presets. Neither game has been tested end to end.
 
 **Esc** or the controller **Guide** button opens the pause menu. **F11** switches fullscreen. **F5** replaces the quick save and **F9** restores it. Quick saves (`.state`) and in-game saves (`.srm`) live beside your ROM. Back up both before changing builds.
 
@@ -83,7 +83,7 @@ The [Chrono Trigger US profile](https://github.com/nissifield/snes2DHD/tree/desk
 
 ## Build and contribute
 
-The showcase is a [tagged preview](https://github.com/nissifield/snes2DHD/tree/desktop-preview-2). For its exact sources and build instructions, see the [desktop guide](https://github.com/nissifield/snes2DHD/tree/desktop-preview-2/docs/desktop-preview.md). You can also try the [original demo scenes](./docs/m2-preview.md) without a commercial game.
+The showcase is a [tagged preview](https://github.com/nissifield/snes2DHD/tree/desktop-preview-3). For its exact sources and build instructions, see the [desktop guide](https://github.com/nissifield/snes2DHD/tree/desktop-preview-3/docs/desktop-preview.md). You can also try the [original demo scenes](./docs/m2-preview.md) without a commercial game.
 
 Built on the [ares SNES core](https://github.com/ares-emulator/ares), snes2DHD reads live layers, sprite priorities and colour effects. A JSON profile selects camera angles, lighting and tiles to raise into geometry. The desktop frontend uses SDL3 and Vulkan. With no matching profile the game runs in Stock 2D.
 

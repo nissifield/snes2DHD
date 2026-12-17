@@ -1,15 +1,19 @@
-snes2DHD  /  Desktop Preview 2  /  Pixel Focus
+snes2DHD  /  Desktop Preview 3  /  Audio and fullscreen performance
 Chrono Trigger US and Terranigma PAL/EU
 Linux x86-64  ·  Fedora 45  ·  SDL3 + Vulkan
 
 WHAT CHANGED
 
-Character pixels stay square as the camera tilts the scenery. Look for
-softer distant rooftops in Crysta and awnings at the Millennial Fair.
-Press F2 during play to compare the scene with Stock 2D.
+The player buffers audio before playback and can skip a late video frame
+to keep the music and game running on time. On demanding displays the
+HD-2D scene can step down to 1440p or 1080p. Resize the window to retry
+native resolution. Stock 2D and menu overlays keep their output resolution.
 
-Upgrading from Preview 1? Back up your .state and .srm files and extract
-this build into a fresh folder. Use the included profiles and launcher.
+Press F3 in HD-2D to try the new scenery filtering options. The default
+is Off. Adaptive edge filtering stays active at every level.
+
+Upgrading from a previous build? Back up your .state and .srm files and
+extract this build into a fresh folder. Use its profiles and launcher.
 
 FIRST RUN
 
@@ -61,7 +65,7 @@ or ~/.config/snes2dhd/desktop.json.
 
 FEEDBACK AND SOURCE
 
-https://github.com/nissifield/snes2DHD/releases/tag/desktop-preview-2
+https://github.com/nissifield/snes2DHD/releases/tag/desktop-preview-3
 https://github.com/nissifield/snes2DHD/issues/new/choose
 
 For visual issues, include the scene, your GPU, whether F2 helps and the

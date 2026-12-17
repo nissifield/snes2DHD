@@ -1,15 +1,15 @@
-# Desktop Preview 2 · Pixel Focus
+# Desktop Preview 3 · Audio and fullscreen performance
 
-[Release and screenshots](https://github.com/nissifield/snes2DHD/releases/tag/desktop-preview-2) · [Source tree](https://github.com/nissifield/snes2DHD/tree/desktop-preview-2)
+[Download the release](https://github.com/nissifield/snes2DHD/releases/tag/desktop-preview-3) · [Compare with Desktop Preview 2](https://github.com/nissifield/snes2DHD/compare/desktop-preview-2...desktop-preview-3)
 
 ## What changed
 
-- **Character detail.** Crono’s hair and clothing keep their square steps at fractional display scales. A narrow filter blends colours only within the same sprite. It leaves transparent gaps and neighbouring characters alone.
-- **Depth and focus.** Distant scenery softens first, with a lighter blur at the bottom of the frame. The focus stays fixed as characters move through the scene. Background blur excludes sprite colours to prevent halos.
-- **Two game profiles.** Chrono Trigger brings tilt-shift back to the fair and uses a gentler setting on the map. Terranigma uses the same focus effect with its own lighting, strongest in Crysta and lighter in interiors.
-- **Text and menus.** Stock 2D and UI overlays retain nearest-neighbour sampling. Gato’s command window still uses the original battle panel.
+- **Audio timing** — The desktop player buffers audio before playback and refills it after loading a state. If the GPU is busy, the player can skip a display update while the game and sound continue. The ares core and its audio sample generation are unchanged.
+- **Adaptive resolution** — HD-2D starts at the window’s pixel resolution. If the GPU misses at least four presentations in a group of 60 attempts, the renderer lowers the scene height to 1440p, then to 1080p if needed. It never increases a smaller scene to reach those limits. Resizing the window resets the limit. Stock 2D, menus and separate text overlays keep their output resolution.
+- **Rendering performance** — Solid backdrops use a single colour texel. Sprite and background capture share a VRAM snapshot. The renderer avoids redundant sampling during lighting and blur.
+- **Scenery filtering** — Adaptive filtering softens repeating patterns on tilted surfaces. Optional anisotropic filtering starts at **Off**. Choose **2×**, **4×** or **8×** in the launcher, or cycle through supported levels with **F3** or the pause menu in HD-2D. Both games share the saved setting. Some fine patterns can still shimmer.
 
-See the [pixel focus reference](./pixel-focus.md) for tuning and test instructions. [Compare the source with Desktop Preview 1](https://github.com/nissifield/snes2DHD/compare/desktop-preview-1...desktop-preview-2).
+See the [filtering notes](./pixel-focus.md) and [playtesting guide](./playtesting.md) for details.
 
 ## Install on Fedora 45
 
@@ -64,4 +64,4 @@ python3 -I tools/roms/fetch_test_roms.py --dest build/test-roms
 ctest --test-dir build --output-on-failure
 ```
 
-The screenshot pairs were captured from one frame per scene using the Vulkan snapshot tool. No ROMs, saved games, emulator memory dumps or screenshots are bundled in either archive.
+Neither archive includes game ROMs, saved games or emulator memory dumps.
