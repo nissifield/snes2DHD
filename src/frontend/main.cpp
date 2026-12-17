@@ -359,17 +359,16 @@ auto main(int argc, char** argv) -> int {
     audio_inited = true;
     const SDL_AudioSpec spec{SDL_AUDIO_S16, 2, snes2dhd::AudioSampleRate};
     audio_stream = SDL_OpenAudioDeviceStream(SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK, &spec, nullptr, nullptr);
-    if(audio_stream && !SDL_ResumeAudioStreamDevice(audio_stream)) {
-      sdl_error("SDL_ResumeAudioStreamDevice");
-      SDL_DestroyAudioStream(audio_stream);
-      audio_stream = nullptr;
-    }
   }
 
   const snes2dhd::Region active_region = snes2dhd::region();
-  std::uint64_t next_deadline_ns = quit_after == 0
-      ? SDL_GetTicksNS() + snes2dhd::detail::frame_interval_ns(active_region)
-      : 0ULL;
+  const auto interval_ns = snes2dhd::detail::frame_interval_ns(active_region);
+  bool audio_started = false;
+  std::uint64_t next_deadline_ns = quit_after ? 0 : SDL_GetTicksNS() + interval_ns;
+  auto pause_audio = [&] {
+    if(audio_started && !SDL_PauseAudioStreamDevice(audio_stream)) sdl_error("SDL_PauseAudioStreamDevice");
+    audio_started = false;
+  };
 
   const snes2dhd::Frame* current = nullptr;
   float menu_aspect = snes2dhd::detail::DisplayAspect;
@@ -446,7 +445,10 @@ auto main(int argc, char** argv) -> int {
             error = load_saved();
             if(error.empty()) {
               background_animation = {};
-              if(audio_stream) SDL_ClearAudioStream(audio_stream);
+              if(audio_stream) {
+                pause_audio();
+                SDL_ClearAudioStream(audio_stream);
+              }
               if(menu.open) menu.toggle();
             }
           }
@@ -489,6 +491,8 @@ auto main(int argc, char** argv) -> int {
       menu.toggle();
     }
 
+    bool skip_present = false;
+    if(menu.open) pause_audio();
     if(audio_stream && !menu.open) {
       const auto samples = snes2dhd::audio_samples();
       const int max_queued = snes2dhd::AudioSampleRate * 2 * (int)sizeof(std::int16_t) / 4;
@@ -496,6 +500,18 @@ auto main(int argc, char** argv) -> int {
         if(!SDL_PutAudioStreamData(audio_stream, samples.data(), (int)(samples.size() * sizeof(std::int16_t)))) {
           sdl_error("SDL_PutAudioStreamData");
           return finish(1);
+        }
+        const int queued = SDL_GetAudioStreamQueued(audio_stream);
+        if(snes2dhd::detail::audio_low(active_region, queued, snes2dhd::AudioSampleRate)) {
+          // Keep emulation, audio and animation running even when presentation falls behind.
+          skip_present = audio_started && !quit_after;
+        } else if(!audio_started) {
+          audio_started = SDL_ResumeAudioStreamDevice(audio_stream);
+          if(!audio_started) {
+            sdl_error("SDL_ResumeAudioStreamDevice");
+            SDL_DestroyAudioStream(audio_stream);
+            audio_stream = nullptr;
+          }
         }
       }
     }
@@ -548,8 +564,8 @@ auto main(int argc, char** argv) -> int {
         preview.textures.push_back({menu.pixels, Menu::Width, Menu::Height});
         preview.draws.push_back(std::move(overlay));
       }
-      const bool presented = gpu->present(preview.textures, preview.draws, preview.view_proj,
-                                          preview.lighting, hd, hd ? hd_aspect : view.aspect());
+      const bool presented = skip_present || gpu->present(preview.textures, preview.draws, preview.view_proj,
+                                                          preview.lighting, hd, hd ? hd_aspect : view.aspect());
       if(!presented) {
         std::fprintf(stderr, "GPU presentation failed. Using stock 2D. %s\n", gpu->last_error().c_str());
         gpu.reset();
@@ -558,7 +574,7 @@ auto main(int argc, char** argv) -> int {
         hd = false;
       }
     }
-    if(!gpu && !draw_stock(frame)) {
+    if(!gpu && !skip_present && !draw_stock(frame)) {
       sdl_error("stock presentation");
       return finish(1);
     }
@@ -567,12 +583,13 @@ auto main(int argc, char** argv) -> int {
 
     if(menu.open) {
       SDL_WaitEventTimeout(nullptr, 100);
-      next_deadline_ns = SDL_GetTicksNS();
+      next_deadline_ns = SDL_GetTicksNS() + interval_ns;
       continue;
     }
     if(quit_after) {
       if(++frames >= quit_after) break;
     } else {
+      if(skip_present) next_deadline_ns = 0;
       const std::uint64_t now_ns = SDL_GetTicksNS();
       const std::optional<int> queued = audio_stream
           ? std::optional<int>(SDL_GetAudioStreamQueued(audio_stream))
@@ -581,6 +598,8 @@ auto main(int argc, char** argv) -> int {
           active_region, now_ns, next_deadline_ns, queued, snes2dhd::AudioSampleRate);
       if(wait_ns > 0) SDL_DelayNS(wait_ns);
       const std::uint64_t after_ns = wait_ns > 0 ? SDL_GetTicksNS() : now_ns;
+      // An audio wait moves the schedule forward. Do not immediately catch back up.
+      if(wait_ns > 0) next_deadline_ns = now_ns + wait_ns;
       next_deadline_ns = snes2dhd::detail::advance_deadline_ns(active_region, after_ns, next_deadline_ns);
     }
   }

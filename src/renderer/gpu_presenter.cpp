@@ -154,6 +154,34 @@ auto target(SDL_GPUTexture* texture, bool cycle) -> SDL_GPUColorTargetInfo {
   return info;
 }
 
+// Latch a lower scene resolution after repeated misses. Retry native on resize
+// so a demanding scene doesn't cause repeated texture reallocations.
+struct SceneResolution {
+  int width = 0, height = 0;
+  unsigned frames = 0, misses = 0;
+  int limit = 0;
+
+  constexpr void record(int w, int h, bool busy) {
+    if(w != width || h != height) *this = {w, h, 0, 0, h};
+    misses += busy;
+    if(++frames < 60) return;
+    if(misses >= 4 && limit > 1080) limit = limit > 1440 ? 1440 : 1080;
+    frames = misses = 0;
+  }
+};
+
+static_assert([] {
+  SceneResolution size;
+  for(int i = 0; i < 60; ++i) size.record(3840, 2400, i < 3);
+  if(size.limit != 2400) return false;
+  for(int i = 0; i < 60; ++i) size.record(3840, 2400, i < 4);
+  if(size.limit != 1440) return false;
+  for(int i = 0; i < 120; ++i) size.record(3840, 2400, true);
+  if(size.limit != 1080) return false;
+  size.record(1920, 1200, false);
+  return size.limit == 1200;
+}());
+
 }  // namespace
 
 struct GpuPresenter::State {
@@ -198,6 +226,7 @@ struct GpuPresenter::State {
   SDL_GPUTextureFormat stencil_format = SDL_GPU_TEXTUREFORMAT_INVALID;
   Uint32 target_width = 0;
   Uint32 target_height = 0;
+  SceneResolution resolution;
   std::vector<Image> images;
 
   ~State() {
@@ -494,7 +523,11 @@ bool GpuPresenter::render_offscreen(std::span<const PreviewTexture> textures, st
     s.offscreen_width = static_cast<Uint32>(width);
     s.offscreen_height = static_cast<Uint32>(height);
   }
-  const auto scene_box = letterbox(static_cast<Uint32>(width), static_cast<Uint32>(height), aspect);
+  auto scene_box = letterbox(static_cast<Uint32>(width), static_cast<Uint32>(height), aspect);
+  if(!offscreen && hd && s.resolution.width == width && s.resolution.height == height &&
+     scene_box.h > s.resolution.limit) {
+    scene_box = letterbox(static_cast<Uint32>(width), static_cast<Uint32>(s.resolution.limit), aspect);
+  }
   if(!s.prepare_targets(static_cast<Uint32>(scene_box.w), static_cast<Uint32>(scene_box.h))) return fail("create scene targets");
   if(!s.prepare_upload(textures, vertex_size, index_size, upload_size)) return fail("allocate GPU preview upload");
 
@@ -656,9 +689,12 @@ bool GpuPresenter::render_offscreen(std::span<const PreviewTexture> textures, st
     swap_width = s.offscreen_width;
     swap_height = s.offscreen_height;
   } else {
-    if(!SDL_WaitAndAcquireGPUSwapchainTexture(cmd, s.window, &swapchain, &swap_width, &swap_height))
+    if(!SDL_AcquireGPUSwapchainTexture(cmd, s.window, &swapchain, &swap_width, &swap_height))
       return cancel("acquire GPU swapchain");
-    if(!swapchain) return SDL_SubmitGPUCommandBuffer(cmd) || fail("submit minimized GPU preview");
+    if(hd && !(SDL_GetWindowFlags(s.window) & SDL_WINDOW_MINIMIZED))
+      s.resolution.record(width, height, !swapchain);
+    // Never stall emulation or submit more work when the GPU is already behind.
+    if(!swapchain) return SDL_CancelGPUCommandBuffer(cmd) || fail("cancel unpresented GPU preview");
   }
   const auto screen = target(swapchain, offscreen);
   pass = SDL_BeginGPURenderPass(cmd, &screen, 1, nullptr);
