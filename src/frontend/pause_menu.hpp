@@ -15,12 +15,26 @@ struct PauseMenu {
   static constexpr int Width = 320, Height = 240;
   static constexpr int RowHeight = 19;
   bool open = false;
-  bool anisotropy = true;
-  bool can_filter = false;
+  unsigned anisotropy = 0;
+  unsigned max_anisotropy = 0;
   int selected = Resume;
   bool confirming = false;
   const char* message = nullptr;
   std::vector<std::uint32_t> pixels;
+
+  void load_anisotropy(int saved) {
+    // The old boolean '1' and missing preferences start at the new default.
+    unsigned level = saved == '2' || saved == '4' || saved == '8' ? saved - '0' : 0;
+    anisotropy = std::min(level, max_anisotropy);
+  }
+
+  void cycle_anisotropy() {
+    anisotropy = anisotropy >= max_anisotropy ? 0 : anisotropy ? 2 * anisotropy : 2;
+  }
+
+  const char* filter_label() const {
+    return anisotropy == 8 ? "8x" : anisotropy == 4 ? "4x" : anisotropy == 2 ? "2x" : "Off";
+  }
 
   void toggle() {
     open = !open;
@@ -30,7 +44,7 @@ struct PauseMenu {
   }
 
   bool disabled(int item, bool available) const {
-    return (item == Display && !available) || (item == Anisotropy && (!available || !can_filter));
+    return (item == Display && !available) || (item == Anisotropy && (!available || !max_anisotropy));
   }
 
   bool point(float x, float y, int width, int height, float aspect, bool available) {
@@ -113,7 +127,7 @@ struct PauseMenu {
       const auto fg = active ? ink : disabled(i, available) ? 0x8195a5u : ivory;
       label(64, y + 5, names[i], fg);
       const char* value = i == Display ? (!available ? "Stock" : enabled ? "HD-2D" : "2D")
-          : i == Anisotropy ? (disabled(i, available) ? "--" : anisotropy ? "8x" : "Off")
+          : i == Anisotropy ? (disabled(i, available) ? "--" : filter_label())
           : i == Fullscreen ? (fullscreen ? "On" : "Off") : i == Save ? "F5" : i == Load ? "F9" : "";
       label(256 - SDL_strlen(value) * 8, y + 5, value, fg);
     }

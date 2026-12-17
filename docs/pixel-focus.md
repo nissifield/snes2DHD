@@ -13,9 +13,11 @@
 
 ## Scenery filtering
 
-**Anisotropy** defaults to **8×** on supported GPUs. Use the launcher switch, press **F3** during HD-2D play or open **Esc → Anisotropy**. The choice applies to both games and persists between launches. Turning it off restores the original Pixel Focus scenery filter. Both settings keep the sprite filter, tilt-shift and interface unchanged.
+**Anisotropy** starts at **Off**. The launcher offers **Off, 2×, 4× and 8×**. Press **F3** in HD-2D or select **Esc → Anisotropy** to cycle through supported levels. Both games share the saved choice. The former On/Off switch resets to Off on upgrade.
 
-Perspective backgrounds use the projected texture gradients for anisotropic sampling. At high display resolutions, most source pixels are magnified. The adaptive filter also widens the transition along the compressed axis to reduce repeating bands. Some patterns remain visible in Crysta’s grass. Orthographic battle panels and Stock 2D bypass this filter.
+Adaptive edges remain active at every level. On angled scenery the shader widens texel transitions along the compressed axis. It also checks each colour channel for local peaks and troughs, limiting the correction to the smaller difference on either side. This reduces contrast in repeating patterns while preserving steps, ramps and transparent holes. Sprites, orthographic battles, interface layers and Stock 2D bypass this pass.
+
+Compare the grass in Crysta and the cobbles in Leene Square at the same resolution and frame. Some repetition remains in the grass. Anisotropy can make little visible difference at 1080p because most source pixels are magnified. Compare two frames at the same anisotropy level to evaluate changes to adaptive filtering.
 
 ## How to reproduce it
 

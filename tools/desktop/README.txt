@@ -37,15 +37,16 @@ use Stock 2D automatically. Try F2 in the sunlit bedroom in Chrono Trigger
 or outside the Elder's house in Crysta. Both views share the same game.
 
     F2              Switch between HD-2D and Stock 2D
-    F3              Toggle scenery anisotropy in HD-2D
+    F3              Cycle HD-2D anisotropy (Off, 2x, 4x, 8x)
     F11             Toggle fullscreen
     Esc / Guide     Open the pause menu
     F5 / F9         Replace the quick save / load it
 
-Anisotropy defaults to 8x on supported GPUs. Use the launcher switch,
-the pause menu or F3 to change it for both games. The setting is saved
-in the anisotropy file next to desktop.json. Turning it off keeps the
-sharp sprites and tilt-shift effect.
+Anisotropy starts at Off, including when upgrading from the old On/Off
+switch. Choose Off, 2x, 4x or 8x in the launcher. In HD-2D, press F3 or
+select Anisotropy in the pause menu to cycle through supported levels.
+Both games share the saved level in the anisotropy file next to desktop.json.
+Adaptive filtering on angled scenery stays active at every level.
 
 See Controls in the launcher for the keyboard and gamepad layout.
 Close the game to return to the launcher.

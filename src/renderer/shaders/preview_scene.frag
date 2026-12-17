@@ -38,6 +38,15 @@ vec3 bandlimited_pixel(vec4 center, vec4 x, vec4 y, vec2 uv, vec2 offset, vec2 w
     return mix(row, other, w.y);
 }
 
+// Only soften local peaks and troughs. A step or ramp has no reversal,
+// so an isolated boundary keeps its original colour on each side.
+vec3 reversal(vec4 lo, vec4 mid, vec4 hi) {
+    if (lo.a != mid.a || hi.a != mid.a) return vec3(0.0);
+    // Limit the correction to the weaker side to avoid colour halos.
+    vec3 a = lo.rgb - mid.rgb, b = hi.rgb - mid.rgb;
+    return 0.5 * (sign(a) + sign(b)) * min(abs(a), abs(b));
+}
+
 void main() {
     vec2 uv = flags.w > 0.0 ? fract(texcoord) : texcoord;
     ivec2 dims = textureSize(image, 0);
@@ -116,20 +125,24 @@ void main() {
     vec2 offset = fract(uv * size) - 0.5;
     vec2 radius = clamp(footprint * (is_sprite ? 0.5 : 0.85), vec2(0.001), vec2(0.5));
     if (terrain) {
-        // Widen along the compressed axis as the plane recedes. A magnified
-        // SNES layer rarely reaches the hardware minification threshold.
-        vec2 span = sqrt((dx * dx + dy * dy) * size * size);
+        // Follow the compressed axis, with a gradual transition as the
+        // projected footprint grows. Remap within each pixel before sampling.
+        vec2 span = sqrt(dx * dx + dy * dy) * size;
         vec2 stretch = span / max(min(span.x, span.y), 0.001);
-        radius = mix(radius, vec2(0.5), smoothstep(1.05, 1.75, stretch));
-    }
-    vec2 weight = edge_weight(offset, radius);
-    if (terrain) {
-        // Preserve the plateau inside magnified texels while passing the true
-        // projection gradients to the anisotropic sampler, even across wraps.
+        vec2 compression = smoothstep(1.02, 1.65, stretch);
+        radius = mix(radius, vec2(0.5), compression);
+        vec2 weight = edge_weight(offset, radius);
         vec2 coord = uv + (sign(offset) * weight - offset) * ts;
         vec4 filtered = textureGrad(image, coord, dx, dy);
-        if (filtered.a == texel.a) texel.rgb = filtered.rgb;
+        if (filtered.a == texel.a) {
+            // Reuse the four lighting taps to damp alternating detail without
+            // spreading hidden colours across holes or layer boundaries.
+            vec2 amount = 0.065 + 0.15 * compression + 0.10 * smoothstep(0.20, 0.60, span);
+            texel.rgb = filtered.rgb + amount.x * reversal(left, filtered, right)
+                                     + amount.y * reversal(up, filtered, down);
+        }
     } else {
+        vec2 weight = edge_weight(offset, radius);
         texel.rgb = bandlimited_pixel(texel, offset.x < 0.0 ? left : right,
                                       offset.y < 0.0 ? up : down, uv, offset, weight, ts);
     }

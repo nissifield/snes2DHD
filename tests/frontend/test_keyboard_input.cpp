@@ -112,19 +112,34 @@ auto main() -> int {
   check("click resume", true, menu.point(640, 190, 1280, 720, 4.0f / 3, true));
   check("resume immediately", Menu::Resume, menu.input(SDL_SCANCODE_RETURN, true));
 
-  check("anisotropy defaults on", true, menu.anisotropy);
+  check("anisotropy defaults off", 0, menu.anisotropy);
   check("ignore unavailable filter", false, menu.point(640, 410, 1280, 720, 4.0f / 3, true));
-  menu.can_filter = true;
+  menu.max_anisotropy = 8;
   check("select filter", true, menu.point(640, 410, 1280, 720, 4.0f / 3, true));
   check("filter action", Menu::Anisotropy, menu.input(SDL_SCANCODE_RETURN, true));
   menu.input(SDL_SCANCODE_UP, true);
   check("display above filter", Menu::Display, menu.selected);
   menu.input(SDL_SCANCODE_DOWN, true);
   check("reach filter with keyboard", Menu::Anisotropy, menu.selected);
-  menu.anisotropy = false;
+  for(unsigned level : {2u, 4u, 8u, 0u}) {
+    menu.cycle_anisotropy();
+    check("filter cycle", level, menu.anisotropy);
+    menu.load_anisotropy('0' + level);
+    check("load level", level, menu.anisotropy);
+  }
+  for(int value : {-1, int('1'), int('x')}) {
+    menu.load_anisotropy(value);
+    check("legacy or missing level", 0, menu.anisotropy);
+  }
+  menu.max_anisotropy = 4;
+  menu.load_anisotropy('8');
+  check("limit to available filter", 4, menu.anisotropy);
+  menu.cycle_anisotropy();
+  check("skip unavailable filter", 0, menu.anisotropy);
+  menu.load_anisotropy('4');
   menu.toggle();
   menu.toggle();
-  check("pause retains filter preference", false, menu.anisotropy);
+  check("pause retains filter preference", 4, menu.anisotropy);
 
   if(failures) {
     std::fprintf(stderr, "keyboard: %d failure(s)\n", failures);

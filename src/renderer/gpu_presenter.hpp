@@ -41,8 +41,8 @@ public:
 
   bool init(SDL_Window* window);
   bool init_offscreen();
-  bool supports_anisotropy() const;
-  void set_anisotropy(bool enabled) { anisotropy_ = enabled; }
+  unsigned max_anisotropy() const;
+  void set_anisotropy(unsigned level);
   bool present(std::span<const PreviewTexture> textures, std::span<const PreviewDraw> draws,
                const Mat4& view_proj, const LightingUniforms& lighting, bool hd, float aspect);
   bool render_offscreen(std::span<const PreviewTexture> textures, std::span<const PreviewDraw> draws,
@@ -51,7 +51,6 @@ public:
   const std::string& last_error() const noexcept { return last_error_; }
 
 private:
-  bool anisotropy_ = true;
   struct State;
   std::unique_ptr<State> state_;
   std::string last_error_;

@@ -14,6 +14,7 @@ from gi.repository import Gdk, GdkPixbuf, Gio, GLib, Gtk, Pango
 ROOT = Path(__file__).resolve().parent
 CONFIG = Path(GLib.get_user_config_dir()) / "snes2dhd" / "desktop.json"
 ANISOTROPY = CONFIG.with_name("anisotropy")
+FILTER_LEVELS = (b"0", b"2", b"4", b"8")
 PROFILES = {
     ROOT / "profile.json": "Terranigma PAL",
     ROOT / "chrono-trigger-us.json": "Chrono Trigger US",
@@ -51,12 +52,12 @@ def settings():
     return {"recent": []}
 
 
-def anisotropy_enabled():
+def filter_index():
     try:
         with ANISOTROPY.open("rb") as f:
-            return f.read(1) != b"0"
-    except OSError:
-        return True
+            return FILTER_LEVELS.index(f.read(1))
+    except (OSError, ValueError):
+        return 0
 
 
 def game_args(path, profile, hd, fullscreen, resume):
@@ -148,15 +149,16 @@ class Launcher(Gtk.Application):
         options = row(16)
         self.hd = Gtk.Switch(active=self.prefs.get("hd", True) is True, valign=Gtk.Align.CENTER)
         self.fullscreen = Gtk.Switch(active=self.prefs.get("fullscreen") is True, valign=Gtk.Align.CENTER)
-        self.anisotropy = Gtk.Switch(active=anisotropy_enabled(), valign=Gtk.Align.CENTER)
-        self.anisotropy.set_tooltip_text("8× anisotropic filtering and adaptive edges for HD-2D scenery. Toggle with F3.")
-        self.anisotropy.connect("notify::active", self.filter_changed)
-        for name, switch in (("HD-2D", self.hd), ("Anisotropy", self.anisotropy), ("Fullscreen", self.fullscreen)):
+        self.anisotropy = Gtk.DropDown.new_from_strings(["Off", "2×", "4×", "8×"])
+        self.anisotropy.set_selected(filter_index())
+        self.anisotropy.set_tooltip_text("F3 cycles anisotropy for HD-2D scenery. Adaptive edges stay active at every level.")
+        self.anisotropy.connect("notify::selected", self.filter_changed)
+        for name, control in (("HD-2D", self.hd), ("Anisotropy", self.anisotropy), ("Fullscreen", self.fullscreen)):
             item = row(10)
             caption = label(name)
-            caption.set_mnemonic_widget(switch)
+            caption.set_mnemonic_widget(control)
             item.append(caption)
-            item.append(switch)
+            item.append(control)
             options.append(item)
         help_button = Gtk.MenuButton(label="Controls", halign=Gtk.Align.END, hexpand=True)
         controls = column(9)
@@ -190,15 +192,15 @@ class Launcher(Gtk.Application):
         self.select(self.recent[0] if self.recent else None)
         self.window.present()
 
-    def filter_changed(self, switch, *_):
-        enabled = switch.get_active()
-        if enabled == anisotropy_enabled():
+    def filter_changed(self, dropdown, *_):
+        index = dropdown.get_selected()
+        if index >= len(FILTER_LEVELS) or index == filter_index():
             return
         try:
             ANISOTROPY.parent.mkdir(parents=True, exist_ok=True)
-            GLib.file_set_contents(str(ANISOTROPY), b"1" if enabled else b"0")
+            GLib.file_set_contents(str(ANISOTROPY), FILTER_LEVELS[index])
         except (GLib.Error, OSError) as error:
-            switch.set_active(anisotropy_enabled())
+            dropdown.set_selected(filter_index())
             self.error(str(error))
 
     def close(self, *_):
@@ -309,7 +311,7 @@ class Launcher(Gtk.Application):
 
     def finished(self, game, result):
         self.game = None
-        self.anisotropy.set_active(anisotropy_enabled())
+        self.anisotropy.set_selected(filter_index())
         self.window.present()
         self.select(self.path)
         try:

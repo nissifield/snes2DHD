@@ -301,24 +301,26 @@ auto main(int argc, char** argv) -> int {
 
   const auto filter_path = anisotropy_path();
   if(gpu) {
-    menu.can_filter = gpu->supports_anisotropy();
-    menu.anisotropy = std::ifstream(filter_path).get() != '0';
+    menu.max_anisotropy = gpu->max_anisotropy();
+    menu.load_anisotropy(std::ifstream(filter_path).get());
     gpu->set_anisotropy(menu.anisotropy);
   }
   if(start_hd && gpu) snes2dhd::set_hd_frame_capture(render_toggle.toggle(), selectors);
   if(start_fullscreen && !SDL_SetWindowFullscreen(window, true)) sdl_error("SDL_SetWindowFullscreen");
 
   const char* last_title = nullptr;
+  unsigned last_level = 0;
   auto update_title = [&](bool hd) {
     const char* title = !gpu ? "snes2dhd [Stock 2D]   Esc Menu"
-        : hd && menu.can_filter ? (menu.anisotropy
-            ? "snes2dhd [HD-2D]   F2 Stock 2D   F3 Anisotropy 8x   Esc Menu"
-            : "snes2dhd [HD-2D]   F2 Stock 2D   F3 Anisotropy Off   Esc Menu")
+        : hd && menu.max_anisotropy ? "snes2dhd [HD-2D]   F2 Stock 2D   F3 Anisotropy %s   Esc Menu"
         : hd ? "snes2dhd [HD-2D]   F2 Stock 2D   Esc Menu"
         : render_toggle.hd2d_enabled ? "snes2dhd [Stock 2D · HD-2D on standby]   F2 Disable HD-2D   Esc Menu"
         : "snes2dhd [Stock 2D]   F2 HD-2D   Esc Menu";
-    if(last_title == title) return;
-    if(!SDL_SetWindowTitle(window, title)) sdl_error("SDL_SetWindowTitle");
+    if(last_title == title && last_level == menu.anisotropy) return;
+    char text[128];
+    SDL_snprintf(text, sizeof(text), title, menu.filter_label());
+    if(!SDL_SetWindowTitle(window, text)) sdl_error("SDL_SetWindowTitle");
+    last_level = menu.anisotropy;
     last_title = title;
   };
 
@@ -417,12 +419,12 @@ auto main(int argc, char** argv) -> int {
           snes2dhd::set_hd_frame_capture(render_toggle.toggle(), selectors);
           if(menu.open) menu.toggle();
         }
-        if(action == Menu::Anisotropy && gpu && menu.can_filter) {
-          menu.anisotropy = !menu.anisotropy;
+        if(action == Menu::Anisotropy && gpu && menu.max_anisotropy) {
+          menu.cycle_anisotropy();
           gpu->set_anisotropy(menu.anisotropy);
           std::error_code ec;
           std::filesystem::create_directories(filter_path.parent_path(), ec);
-          const std::uint8_t value = menu.anisotropy ? '1' : '0';
+          const std::uint8_t value = '0' + menu.anisotropy;
           if(ec || !write_state_atomic(filter_path.string(), {&value, 1}).empty()) {
             std::fputs("Could not save anisotropy preference. Change applies this session only.\n", stderr);
             menu.message = "Setting not saved";

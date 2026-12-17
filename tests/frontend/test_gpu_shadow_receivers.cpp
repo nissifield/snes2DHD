@@ -189,17 +189,35 @@ int run() {
     return 1;
   }
 
-  if(offscreen.supports_anisotropy()) {
-    const auto filtered = output;
-    for(bool enabled : {false, true}) {
-      offscreen.set_anisotropy(enabled);
-      if(!offscreen.render_offscreen({&terrain, 1}, {&stock_quad, 1}, perspective, sun, true, 1.0f,
-                                     extent, extent, output)) return 1;
-      if((output == filtered) != enabled || red(50, 50) != 0) {
-        std::fprintf(stderr, "switching anisotropy failed to restore the expected terrain sampling\n");
-        return 1;
-      }
+  const auto default_output = output;
+  for(unsigned level : {2u, 4u, 8u, 0u}) {
+    if(level > offscreen.max_anisotropy()) continue;
+    offscreen.set_anisotropy(level);
+    if(!offscreen.render_offscreen({&terrain, 1}, {&stock_quad, 1}, perspective, sun, true, 1.0f,
+                                   extent, extent, output)) return 1;
+    if((level == 0 && output != default_output) || red(50, 45) || red(50, 55) ||
+       red(50, 44) < 80 || red(50, 56) < 80) {
+      std::fprintf(stderr, "terrain coverage or default changed at anisotropy %u\n", level);
+      return 1;
     }
+  }
+
+  // With anisotropy off, an alternating row should lose contrast under
+  // compression while a solid stripe of the same colour keeps its centre.
+  std::array<std::uint32_t, 9> rows{};
+  const renderer::PreviewTexture lines{rows, 1, 9};
+  auto sample_row = [&]() -> int {
+    if(!offscreen.render_offscreen({&lines, 1}, {&stock_quad, 1}, perspective, sun, true, 1.0f,
+                                   extent, extent, output)) return -1;
+    return red(50, 50);
+  };
+  rows.fill(0xffccccccu);
+  const int solid = sample_row();
+  rows[3] = rows[5] = 0xff222222u;
+  const int alternating = sample_row();
+  if(alternating < 50 || alternating > solid - 10) {
+    std::fprintf(stderr, "adaptive edge contrast, solid %d, alternating %d\n", solid, alternating);
+    return 1;
   }
 
   HdFrame frame;

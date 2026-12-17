@@ -175,7 +175,8 @@ struct GpuPresenter::State {
   SDL_GPUGraphicsPipeline* overlay_pipeline = nullptr;
   SDL_GPUSampler* sampler = nullptr;
   SDL_GPUSampler* linear_sampler = nullptr;
-  SDL_GPUSampler* terrain_sampler = nullptr;
+  std::array<SDL_GPUSampler*, 3> anisotropic{}; // 2x, 4x, 8x
+  SDL_GPUSampler* terrain_sampler = nullptr; // Borrows linear_sampler or an entry above.
   SDL_GPUBuffer* vertex_buffer = nullptr;
   SDL_GPUBuffer* index_buffer = nullptr;
   SDL_GPUTransferBuffer* upload = nullptr;
@@ -215,7 +216,7 @@ struct GpuPresenter::State {
     SDL_ReleaseGPUBuffer(device, vertex_buffer);
     SDL_ReleaseGPUBuffer(device, index_buffer);
     SDL_ReleaseGPUTransferBuffer(device, upload);
-    SDL_ReleaseGPUSampler(device, terrain_sampler);
+    for(auto* filter : anisotropic) if(filter) SDL_ReleaseGPUSampler(device, filter);
     SDL_ReleaseGPUSampler(device, linear_sampler);
     SDL_ReleaseGPUSampler(device, sampler);
     SDL_ReleaseGPUGraphicsPipeline(device, overlay_pipeline);
@@ -374,17 +375,31 @@ bool GpuPresenter::init(SDL_Window* window) {
   state->linear_sampler = SDL_CreateGPUSampler(state->device, &linear);
   if(!state->linear_sampler) return fail("create linear sampler");
   // Keep the point sampler available for integer sprite tags and UI rows.
-  // Fall back to the existing pixel filter if the optional sampler fails.
+  state->terrain_sampler = state->linear_sampler;
   auto terrain = linear;
   terrain.enable_anisotropy = true;
-  terrain.max_anisotropy = 8.0f;
-  state->terrain_sampler = SDL_CreateGPUSampler(state->device, &terrain);
+  for(std::size_t i = 0; i < state->anisotropic.size(); ++i) {
+    terrain.max_anisotropy = float(2u << i);
+    state->anisotropic[i] = SDL_CreateGPUSampler(state->device, &terrain);
+    if(!state->anisotropic[i]) break;
+  }
   state_ = std::move(state);
   return true;
 }
 
-bool GpuPresenter::supports_anisotropy() const {
-  return state_ && state_->terrain_sampler;
+unsigned GpuPresenter::max_anisotropy() const {
+  if(state_) {
+    for(auto i = state_->anisotropic.size(); i > 0; --i)
+      if(state_->anisotropic[i - 1]) return 1u << i;
+  }
+  return 0;
+}
+
+void GpuPresenter::set_anisotropy(unsigned level) {
+  if(!state_) return;
+  state_->terrain_sampler = state_->linear_sampler;
+  for(std::size_t i = 0; i < state_->anisotropic.size(); ++i)
+    if(level == (2u << i) && state_->anisotropic[i]) state_->terrain_sampler = state_->anisotropic[i];
 }
 
 bool GpuPresenter::init_offscreen() {
@@ -590,7 +605,7 @@ bool GpuPresenter::render_offscreen(std::span<const PreviewTexture> textures, st
     SDL_BindGPUVertexBuffers(pass, 0, &vertex_binding, 1);
     const float draw_ambient = (hd && next == s.scene_add_pipeline) ? 1.35f : ambient;
     // Orthographic battle framing keeps its original sampling.
-    const bool terrain = hd && anisotropy_ && s.terrain_sampler && view_proj.m[11] != 0.0f
+    const bool terrain = hd && view_proj.m[11] != 0.0f
         && !draw.sprite_tag && !draw.shadow && draw.blend == PreviewBlend::Normal && draw_ambient < 0.999f;
     const float sampling = terrain ? 2.0f : (hd ? 1.0f : 0.0f);
     const SDL_GPUTextureSamplerBinding image{s.images[draw.texture].texture, terrain ? s.terrain_sampler : s.sampler};
