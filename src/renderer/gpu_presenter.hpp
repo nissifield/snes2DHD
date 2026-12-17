@@ -43,6 +43,7 @@ public:
   bool init_offscreen();
   unsigned max_anisotropy() const;
   void set_anisotropy(unsigned level);
+  void set_adaptive_resolution(bool enabled);
   bool present(std::span<const PreviewTexture> textures, std::span<const PreviewDraw> draws,
                const Mat4& view_proj, const LightingUniforms& lighting, bool hd, float aspect);
   bool render_offscreen(std::span<const PreviewTexture> textures, std::span<const PreviewDraw> draws,

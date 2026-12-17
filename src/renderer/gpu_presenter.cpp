@@ -160,8 +160,16 @@ struct SceneResolution {
   int width = 0, height = 0;
   unsigned frames = 0, misses = 0;
   int limit = 0;
+  bool enabled = true;
+
+  constexpr void set_enabled(bool value) {
+    if(value == enabled) return;
+    *this = {};
+    enabled = value;
+  }
 
   constexpr void record(int w, int h, bool busy) {
+    if(!enabled) return;
     if(w != width || h != height) *this = {w, h, 0, 0, h};
     misses += busy;
     if(++frames < 60) return;
@@ -178,6 +186,12 @@ static_assert([] {
   if(size.limit != 1440) return false;
   for(int i = 0; i < 120; ++i) size.record(3840, 2400, true);
   if(size.limit != 1080) return false;
+  size.set_enabled(false);
+  for(int i = 0; i < 60; ++i) size.record(3840, 2400, true);
+  if(size.limit || size.frames || size.misses) return false;
+  size.set_enabled(true);
+  size.record(3840, 2400, false);
+  if(size.limit != 2400 || size.frames != 1) return false;
   size.record(1920, 1200, false);
   return size.limit == 1200;
 }());
@@ -431,6 +445,10 @@ void GpuPresenter::set_anisotropy(unsigned level) {
     if(level == (2u << i) && state_->anisotropic[i]) state_->terrain_sampler = state_->anisotropic[i];
 }
 
+void GpuPresenter::set_adaptive_resolution(bool enabled) {
+  if(state_) state_->resolution.set_enabled(enabled);
+}
+
 bool GpuPresenter::init_offscreen() {
   return init(nullptr);
 }
@@ -524,8 +542,8 @@ bool GpuPresenter::render_offscreen(std::span<const PreviewTexture> textures, st
     s.offscreen_height = static_cast<Uint32>(height);
   }
   auto scene_box = letterbox(static_cast<Uint32>(width), static_cast<Uint32>(height), aspect);
-  if(!offscreen && hd && s.resolution.width == width && s.resolution.height == height &&
-     scene_box.h > s.resolution.limit) {
+  if(!offscreen && hd && s.resolution.enabled && s.resolution.width == width &&
+     s.resolution.height == height && scene_box.h > s.resolution.limit) {
     scene_box = letterbox(static_cast<Uint32>(width), static_cast<Uint32>(s.resolution.limit), aspect);
   }
   if(!s.prepare_targets(static_cast<Uint32>(scene_box.w), static_cast<Uint32>(scene_box.h))) return fail("create scene targets");

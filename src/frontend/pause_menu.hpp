@@ -11,16 +11,21 @@
 namespace snes2dhd::detail {
 
 struct PauseMenu {
-  enum Action { Resume, Save, Load, Display, Anisotropy, Fullscreen, Quit, Count, None };
+  enum Action { Resume, Save, Load, Display, Anisotropy, Adaptive, Fullscreen, Quit, Count, None };
   static constexpr int Width = 320, Height = 240;
-  static constexpr int RowHeight = 19;
+  static constexpr int RowHeight = 17;
   bool open = false;
+  bool adaptive_resolution = true;
   unsigned anisotropy = 0;
   unsigned max_anisotropy = 0;
   int selected = Resume;
   bool confirming = false;
   const char* message = nullptr;
   std::vector<std::uint32_t> pixels;
+
+  void load_adaptive_resolution(int saved) {
+    adaptive_resolution = saved != '0';
+  }
 
   void load_anisotropy(int saved) {
     // The old boolean '1' and missing preferences start at the new default.
@@ -44,7 +49,8 @@ struct PauseMenu {
   }
 
   bool disabled(int item, bool available) const {
-    return (item == Display && !available) || (item == Anisotropy && (!available || !max_anisotropy));
+    return (!available && (item == Display || item == Adaptive || item == Anisotropy))
+        || (item == Anisotropy && !max_anisotropy);
   }
 
   bool point(float x, float y, int width, int height, float aspect, bool available) {
@@ -119,7 +125,7 @@ struct PauseMenu {
     label(62, 35, "snes2DHD", mint);
     label(210, 35, "PAUSED", amber);
     const std::array<const char*, Count> names{
-        "Resume", "Save state", "Load state", "Graphics", "Anisotropy", "Fullscreen", "Close game"};
+        "Resume", "Save state", "Load state", "Graphics", "Anisotropy", "Adaptive resolution", "Fullscreen", "Close game"};
     for(int i = 0; i < Count; ++i) {
       const float y = 54 + RowHeight * i;
       const bool active = i == selected;
@@ -128,6 +134,7 @@ struct PauseMenu {
       label(64, y + 5, names[i], fg);
       const char* value = i == Display ? (!available ? "Stock" : enabled ? "HD-2D" : "2D")
           : i == Anisotropy ? (disabled(i, available) ? "--" : filter_label())
+          : i == Adaptive ? (!available ? "--" : adaptive_resolution ? "On" : "Off")
           : i == Fullscreen ? (fullscreen ? "On" : "Off") : i == Save ? "F5" : i == Load ? "F9" : "";
       label(256 - SDL_strlen(value) * 8, y + 5, value, fg);
     }

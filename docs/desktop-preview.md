@@ -11,6 +11,10 @@
 
 See the [filtering notes](./pixel-focus.md) and [playtesting guide](./playtesting.md) for details.
 
+## Adaptive resolution control in development builds
+
+The launcher’s **Adaptive HD-2D resolution** switch and **Esc → Adaptive resolution** share one saved setting for both games. It defaults to **On**. Choose **Off** to restore native scene resolution immediately. A busy GPU may display fewer frames to keep audio on time. Switching back on starts a fresh measurement window. This control is available in builds after Desktop Preview 3 and works independently of F3 filtering.
+
 ## Install on Fedora 45
 
 Download `snes2dhd-desktop-linux-x86_64.tar.gz` and `SHA256SUMS` into the same directory. The archive targets Linux x86-64. You need SDL3, Python 3.11+, GTK 4.10+ and PyGObject. HD-2D also needs a Vulkan driver for your GPU.

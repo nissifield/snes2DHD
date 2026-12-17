@@ -141,6 +141,25 @@ auto main() -> int {
   menu.toggle();
   check("pause retains filter preference", 4, menu.anisotropy);
 
+  check("adaptive defaults on", true, menu.adaptive_resolution);
+  for(int value : {-1, 0, int('1'), int('?')}) {
+    menu.load_adaptive_resolution(value);
+    check("missing or invalid adaptive setting", true, menu.adaptive_resolution);
+  }
+  menu.load_adaptive_resolution('0');
+  check("adaptive off after restart", false, menu.adaptive_resolution);
+  check("unavailable adaptive setting", false, menu.point(640, 438, 1280, 720, 4.0f / 3, false));
+  check("select adaptive setting", true, menu.point(640, 438, 1280, 720, 4.0f / 3, true));
+  check("adaptive action", Menu::Adaptive, menu.input(SDL_SCANCODE_RETURN, true));
+  menu.input(SDL_SCANCODE_UP, true);
+  check("filter above adaptive", Menu::Anisotropy, menu.selected);
+  menu.input(SDL_SCANCODE_DOWN, true);
+  check("reach adaptive with keyboard", Menu::Adaptive, menu.selected);
+  menu.toggle();
+  menu.toggle();
+  check("adaptive off survives pause", false, menu.adaptive_resolution);
+  check("adaptive setting leaves filter alone", 4, menu.anisotropy);
+
   if(failures) {
     std::fprintf(stderr, "keyboard: %d failure(s)\n", failures);
     return 1;

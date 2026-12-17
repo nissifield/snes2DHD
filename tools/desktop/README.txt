@@ -46,6 +46,11 @@ or outside the Elder's house in Crysta. Both views share the same game.
     Esc / Guide     Open the pause menu
     F5 / F9         Replace the quick save / load it
 
+Adaptive HD-2D resolution defaults to On. Use the launcher switch or
+Esc → Adaptive resolution to turn it off and restore native resolution.
+The GPU may then skip more video frames to keep audio on time. Turning
+it back on restarts measurement. Both games share the saved setting.
+
 Anisotropy starts at Off, including when upgrading from the old On/Off
 switch. Choose Off, 2x, 4x or 8x in the launcher. In HD-2D, press F3 or
 select Anisotropy in the pause menu to cycle through supported levels.

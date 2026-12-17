@@ -14,6 +14,7 @@ from gi.repository import Gdk, GdkPixbuf, Gio, GLib, Gtk, Pango
 ROOT = Path(__file__).resolve().parent
 CONFIG = Path(GLib.get_user_config_dir()) / "snes2dhd" / "desktop.json"
 ANISOTROPY = CONFIG.with_name("anisotropy")
+ADAPTIVE = CONFIG.with_name("adaptive-resolution")
 FILTER_LEVELS = (b"0", b"2", b"4", b"8")
 PROFILES = {
     ROOT / "profile.json": "Terranigma PAL",
@@ -50,6 +51,14 @@ def settings():
     except (OSError, ValueError):
         pass
     return {"recent": []}
+
+
+def adaptive_enabled():
+    try:
+        with ADAPTIVE.open("rb") as f:
+            return f.read(1) != b"0"
+    except OSError:
+        return True
 
 
 def filter_index():
@@ -177,6 +186,15 @@ class Launcher(Gtk.Application):
         help_button.set_popover(Gtk.Popover(child=controls))
         options.append(help_button)
         body.append(options)
+        adaptive = row(10)
+        self.adaptive = Gtk.Switch(active=adaptive_enabled(), valign=Gtk.Align.CENTER)
+        self.adaptive.connect("notify::active", self.adaptive_changed)
+        caption = label("Adaptive HD-2D resolution")
+        caption.set_mnemonic_widget(self.adaptive)
+        adaptive.append(caption)
+        adaptive.append(self.adaptive)
+        adaptive.append(label("Off keeps native resolution but may skip frames.", "detail"))
+        body.append(adaptive)
         body.append(Gtk.Separator())
         footer = row()
         self.status = label("", "detail")
@@ -191,6 +209,16 @@ class Launcher(Gtk.Application):
         body.append(footer)
         self.select(self.recent[0] if self.recent else None)
         self.window.present()
+
+    def adaptive_changed(self, switch, *_):
+        if switch.get_active() == adaptive_enabled():
+            return
+        try:
+            ADAPTIVE.parent.mkdir(parents=True, exist_ok=True)
+            GLib.file_set_contents(str(ADAPTIVE), b"1" if switch.get_active() else b"0")
+        except (GLib.Error, OSError) as error:
+            switch.set_active(adaptive_enabled())
+            self.error(str(error))
 
     def filter_changed(self, dropdown, *_):
         index = dropdown.get_selected()
@@ -246,6 +274,7 @@ class Launcher(Gtk.Application):
                              else "Open a Super Nintendo .sfc or .smc file")
         self.hd.set_sensitive(bool(self.profile))
         self.anisotropy.set_sensitive(bool(self.profile))
+        self.adaptive.set_sensitive(bool(self.profile))
         self.hd.set_active(bool(self.profile) and self.prefs.get("hd", True) is True)
         self.start.set_sensitive(valid)
         saved = valid and Path(str(path) + ".state").is_file()
@@ -312,6 +341,7 @@ class Launcher(Gtk.Application):
     def finished(self, game, result):
         self.game = None
         self.anisotropy.set_selected(filter_index())
+        self.adaptive.set_active(adaptive_enabled())
         self.window.present()
         self.select(self.path)
         try:

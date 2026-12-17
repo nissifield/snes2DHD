@@ -80,11 +80,11 @@ auto read_state_file(const std::string& path, std::vector<std::uint8_t>& out) ->
 }
 
 // Shared with the GTK launcher so direct launches and in-game changes agree.
-auto anisotropy_path() -> std::filesystem::path {
+auto preference_path(const char* name) -> std::filesystem::path {
   if(const auto* dir = std::getenv("XDG_CONFIG_HOME"); dir && *dir)
-    return std::filesystem::path(dir) / "snes2dhd" / "anisotropy";
+    return std::filesystem::path(dir) / "snes2dhd" / name;
   if(const auto* home = std::getenv("HOME"); home && *home)
-    return std::filesystem::path(home) / ".config" / "snes2dhd" / "anisotropy";
+    return std::filesystem::path(home) / ".config" / "snes2dhd" / name;
   return {};
 }
 
@@ -299,8 +299,21 @@ auto main(int argc, char** argv) -> int {
   }
   if(!gpu && !start_stock_renderer()) return finish(1);
 
-  const auto filter_path = anisotropy_path();
+  const auto filter_path = preference_path("anisotropy");
+  const auto adaptive_path = preference_path("adaptive-resolution");
+  auto save_preference = [&](const std::filesystem::path& path, std::uint8_t value) {
+    std::error_code ec;
+    std::filesystem::create_directories(path.parent_path(), ec);
+    if(ec || !write_state_atomic(path.string(), {&value, 1}).empty()) {
+      std::fputs("Could not save graphics setting. Change applies this session only.\n", stderr);
+      menu.message = "Setting not saved";
+    } else {
+      menu.message = nullptr;
+    }
+  };
   if(gpu) {
+    menu.load_adaptive_resolution(std::ifstream(adaptive_path).get());
+    gpu->set_adaptive_resolution(menu.adaptive_resolution);
     menu.max_anisotropy = gpu->max_anisotropy();
     menu.load_anisotropy(std::ifstream(filter_path).get());
     gpu->set_anisotropy(menu.anisotropy);
@@ -421,15 +434,12 @@ auto main(int argc, char** argv) -> int {
         if(action == Menu::Anisotropy && gpu && menu.max_anisotropy) {
           menu.cycle_anisotropy();
           gpu->set_anisotropy(menu.anisotropy);
-          std::error_code ec;
-          std::filesystem::create_directories(filter_path.parent_path(), ec);
-          const std::uint8_t value = '0' + menu.anisotropy;
-          if(ec || !write_state_atomic(filter_path.string(), {&value, 1}).empty()) {
-            std::fputs("Could not save anisotropy preference. Change applies this session only.\n", stderr);
-            menu.message = "Setting not saved";
-          } else {
-            menu.message = nullptr;
-          }
+          save_preference(filter_path, '0' + menu.anisotropy);
+        }
+        if(action == Menu::Adaptive && gpu) {
+          menu.adaptive_resolution = !menu.adaptive_resolution;
+          gpu->set_adaptive_resolution(menu.adaptive_resolution);
+          save_preference(adaptive_path, menu.adaptive_resolution ? '1' : '0');
         }
         if(action == Menu::Fullscreen) {
           const bool fullscreen = SDL_GetWindowFlags(window) & SDL_WINDOW_FULLSCREEN;
