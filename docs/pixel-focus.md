@@ -11,6 +11,12 @@
 | Text and UI | Dialogue, HUD and battle panels retain their borders, gradients and native lettering. | Bloom, perspective, blur or missing rows on an overlay |
 | Stock 2D | The same frame remains available with F2 as the palette and layout reference. | Any change to the Stock 2D output from an HD effect |
 
+## Scenery filtering
+
+**Anisotropy** defaults to **8×** on supported GPUs. Use the launcher switch, press **F3** during HD-2D play or open **Esc → Anisotropy**. The choice applies to both games and persists between launches. Turning it off restores the original Pixel Focus scenery filter. Both settings keep the sprite filter, tilt-shift and interface unchanged.
+
+Perspective backgrounds use the projected texture gradients for anisotropic sampling. At high display resolutions, most source pixels are magnified. The adaptive filter also widens the transition along the compressed axis to reduce repeating bands. Some patterns remain visible in Crysta’s grass. Orthographic battle panels and Stock 2D bypass this filter.
+
 ## How to reproduce it
 
 1. In the [scene shader](../src/renderer/shaders/preview_scene.frag), use the projected pixel footprint and a compact cosine filter. The radius is half a display pixel on sprites and 0.85 on lit scenery, capped at half a source texel. Reject samples with a different alpha tag, including holes. Keep square steps even when two neighbours have the same colour.

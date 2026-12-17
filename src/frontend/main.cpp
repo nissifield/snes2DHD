@@ -79,6 +79,15 @@ auto read_state_file(const std::string& path, std::vector<std::uint8_t>& out) ->
   return {};
 }
 
+// Shared with the GTK launcher so direct launches and in-game changes agree.
+auto anisotropy_path() -> std::filesystem::path {
+  if(const auto* dir = std::getenv("XDG_CONFIG_HOME"); dir && *dir)
+    return std::filesystem::path(dir) / "snes2dhd" / "anisotropy";
+  if(const auto* home = std::getenv("HOME"); home && *home)
+    return std::filesystem::path(home) / ".config" / "snes2dhd" / "anisotropy";
+  return {};
+}
+
 auto open_first_gamepad() -> SDL_Gamepad* {
   int count = 0;
   SDL_JoystickID* ids = SDL_GetGamepads(&count);
@@ -290,12 +299,21 @@ auto main(int argc, char** argv) -> int {
   }
   if(!gpu && !start_stock_renderer()) return finish(1);
 
+  const auto filter_path = anisotropy_path();
+  if(gpu) {
+    menu.can_filter = gpu->supports_anisotropy();
+    menu.anisotropy = std::ifstream(filter_path).get() != '0';
+    gpu->set_anisotropy(menu.anisotropy);
+  }
   if(start_hd && gpu) snes2dhd::set_hd_frame_capture(render_toggle.toggle(), selectors);
   if(start_fullscreen && !SDL_SetWindowFullscreen(window, true)) sdl_error("SDL_SetWindowFullscreen");
 
   const char* last_title = nullptr;
   auto update_title = [&](bool hd) {
     const char* title = !gpu ? "snes2dhd [Stock 2D]   Esc Menu"
+        : hd && menu.can_filter ? (menu.anisotropy
+            ? "snes2dhd [HD-2D]   F2 Stock 2D   F3 Anisotropy 8x   Esc Menu"
+            : "snes2dhd [HD-2D]   F2 Stock 2D   F3 Anisotropy Off   Esc Menu")
         : hd ? "snes2dhd [HD-2D]   F2 Stock 2D   Esc Menu"
         : render_toggle.hd2d_enabled ? "snes2dhd [Stock 2D · HD-2D on standby]   F2 Disable HD-2D   Esc Menu"
         : "snes2dhd [Stock 2D]   F2 HD-2D   Esc Menu";
@@ -389,6 +407,7 @@ auto main(int argc, char** argv) -> int {
         if(menu.open) suppress_menu_buttons = true;
         auto action = menu.input(key, gpu.has_value());
         if(key == SDL_SCANCODE_F2 && gpu) action = Menu::Display;
+        if(key == SDL_SCANCODE_F3 && render_toggle.hd2d_enabled) action = Menu::Anisotropy;
         if(key == SDL_SCANCODE_F11) action = Menu::Fullscreen;
         if(key == SDL_SCANCODE_F5) action = Menu::Save;
         if(key == SDL_SCANCODE_F9) action = Menu::Load;
@@ -397,6 +416,19 @@ auto main(int argc, char** argv) -> int {
         if(action == Menu::Display && gpu) {
           snes2dhd::set_hd_frame_capture(render_toggle.toggle(), selectors);
           if(menu.open) menu.toggle();
+        }
+        if(action == Menu::Anisotropy && gpu && menu.can_filter) {
+          menu.anisotropy = !menu.anisotropy;
+          gpu->set_anisotropy(menu.anisotropy);
+          std::error_code ec;
+          std::filesystem::create_directories(filter_path.parent_path(), ec);
+          const std::uint8_t value = menu.anisotropy ? '1' : '0';
+          if(ec || !write_state_atomic(filter_path.string(), {&value, 1}).empty()) {
+            std::fputs("Could not save anisotropy preference. Change applies this session only.\n", stderr);
+            menu.message = "Setting not saved";
+          } else {
+            menu.message = nullptr;
+          }
         }
         if(action == Menu::Fullscreen) {
           const bool fullscreen = SDL_GetWindowFlags(window) & SDL_WINDOW_FULLSCREEN;

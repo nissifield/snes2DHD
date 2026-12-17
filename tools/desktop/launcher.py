@@ -13,6 +13,7 @@ from gi.repository import Gdk, GdkPixbuf, Gio, GLib, Gtk, Pango
 
 ROOT = Path(__file__).resolve().parent
 CONFIG = Path(GLib.get_user_config_dir()) / "snes2dhd" / "desktop.json"
+ANISOTROPY = CONFIG.with_name("anisotropy")
 PROFILES = {
     ROOT / "profile.json": "Terranigma PAL",
     ROOT / "chrono-trigger-us.json": "Chrono Trigger US",
@@ -48,6 +49,14 @@ def settings():
     except (OSError, ValueError):
         pass
     return {"recent": []}
+
+
+def anisotropy_enabled():
+    try:
+        with ANISOTROPY.open("rb") as f:
+            return f.read(1) != b"0"
+    except OSError:
+        return True
 
 
 def game_args(path, profile, hd, fullscreen, resume):
@@ -139,7 +148,10 @@ class Launcher(Gtk.Application):
         options = row(16)
         self.hd = Gtk.Switch(active=self.prefs.get("hd", True) is True, valign=Gtk.Align.CENTER)
         self.fullscreen = Gtk.Switch(active=self.prefs.get("fullscreen") is True, valign=Gtk.Align.CENTER)
-        for name, switch in (("HD-2D", self.hd), ("Fullscreen", self.fullscreen)):
+        self.anisotropy = Gtk.Switch(active=anisotropy_enabled(), valign=Gtk.Align.CENTER)
+        self.anisotropy.set_tooltip_text("8× anisotropic filtering and adaptive edges for HD-2D scenery. Toggle with F3.")
+        self.anisotropy.connect("notify::active", self.filter_changed)
+        for name, switch in (("HD-2D", self.hd), ("Anisotropy", self.anisotropy), ("Fullscreen", self.fullscreen)):
             item = row(10)
             caption = label(name)
             caption.set_mnemonic_widget(switch)
@@ -152,7 +164,7 @@ class Launcher(Gtk.Application):
         for action, keys in (("Menu", "Esc  /  Guide"), ("Move", "Arrows  /  D-pad"),
                              ("B, A", "Z, X  /  South, East"), ("Y, X", "A, S  /  West, North"),
                              ("L, R", "Q, W  /  Shoulders"), ("Start, Select", "Enter, Right Shift"),
-                             ("Graphics, fullscreen", "F2, F11"), ("Save, load state", "F5, F9")):
+                             ("Graphics, fullscreen", "F2, F11"), ("Anisotropy", "F3"), ("Save, load state", "F5, F9")):
             line = row(24)
             line.append(label(action, "detail"))
             value = label(keys)
@@ -177,6 +189,17 @@ class Launcher(Gtk.Application):
         body.append(footer)
         self.select(self.recent[0] if self.recent else None)
         self.window.present()
+
+    def filter_changed(self, switch, *_):
+        enabled = switch.get_active()
+        if enabled == anisotropy_enabled():
+            return
+        try:
+            ANISOTROPY.parent.mkdir(parents=True, exist_ok=True)
+            GLib.file_set_contents(str(ANISOTROPY), b"1" if enabled else b"0")
+        except (GLib.Error, OSError) as error:
+            switch.set_active(anisotropy_enabled())
+            self.error(str(error))
 
     def close(self, *_):
         if self.profile:
@@ -220,6 +243,7 @@ class Launcher(Gtk.Application):
         self.detail.set_text((f"{PROFILES[self.profile]}  ·  HD-2D available" if self.profile else "Stock 2D") if path
                              else "Open a Super Nintendo .sfc or .smc file")
         self.hd.set_sensitive(bool(self.profile))
+        self.anisotropy.set_sensitive(bool(self.profile))
         self.hd.set_active(bool(self.profile) and self.prefs.get("hd", True) is True)
         self.start.set_sensitive(valid)
         saved = valid and Path(str(path) + ".state").is_file()
@@ -285,6 +309,7 @@ class Launcher(Gtk.Application):
 
     def finished(self, game, result):
         self.game = None
+        self.anisotropy.set_active(anisotropy_enabled())
         self.window.present()
         self.select(self.path)
         try:

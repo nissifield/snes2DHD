@@ -172,6 +172,36 @@ int run() {
     }
   }
 
+  // Under perspective, a filtered background must keep the exact coverage
+  // of a one-texel hole. Hidden bright RGB must never fill the opening.
+  std::array<std::uint32_t, 45> terrain_pixels{};
+  terrain_pixels.fill(0xffdadadau);
+  terrain_pixels[22] = 0x00ffffffu;
+  terrain_pixels[10] = 0xff202020u;
+  const renderer::PreviewTexture terrain{terrain_pixels, 5, 9};
+  auto perspective = stock.view_proj;
+  perspective.m[11] = -1.0f;
+  sun.dof = sun.tilt_shift = 0.0f;
+  if(!offscreen.render_offscreen({&terrain, 1}, {&stock_quad, 1}, perspective, sun, true, 1.0f,
+                                 extent, extent, output)) return 1;
+  if(red(50, 45) != 0 || red(50, 55) != 0 || red(50, 44) < 80 || red(50, 56) < 80) {
+    std::fprintf(stderr, "terrain filtering changed the coverage of a transparent texel\n");
+    return 1;
+  }
+
+  if(offscreen.supports_anisotropy()) {
+    const auto filtered = output;
+    for(bool enabled : {false, true}) {
+      offscreen.set_anisotropy(enabled);
+      if(!offscreen.render_offscreen({&terrain, 1}, {&stock_quad, 1}, perspective, sun, true, 1.0f,
+                                     extent, extent, output)) return 1;
+      if((output == filtered) != enabled || red(50, 50) != 0) {
+        std::fprintf(stderr, "switching anisotropy failed to restore the expected terrain sampling\n");
+        return 1;
+      }
+    }
+  }
+
   HdFrame frame;
   frame.valid = true;
   frame.width = frame.height = Size;

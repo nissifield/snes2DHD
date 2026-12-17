@@ -175,6 +175,7 @@ struct GpuPresenter::State {
   SDL_GPUGraphicsPipeline* overlay_pipeline = nullptr;
   SDL_GPUSampler* sampler = nullptr;
   SDL_GPUSampler* linear_sampler = nullptr;
+  SDL_GPUSampler* terrain_sampler = nullptr;
   SDL_GPUBuffer* vertex_buffer = nullptr;
   SDL_GPUBuffer* index_buffer = nullptr;
   SDL_GPUTransferBuffer* upload = nullptr;
@@ -214,6 +215,7 @@ struct GpuPresenter::State {
     SDL_ReleaseGPUBuffer(device, vertex_buffer);
     SDL_ReleaseGPUBuffer(device, index_buffer);
     SDL_ReleaseGPUTransferBuffer(device, upload);
+    SDL_ReleaseGPUSampler(device, terrain_sampler);
     SDL_ReleaseGPUSampler(device, linear_sampler);
     SDL_ReleaseGPUSampler(device, sampler);
     SDL_ReleaseGPUGraphicsPipeline(device, overlay_pipeline);
@@ -371,8 +373,18 @@ bool GpuPresenter::init(SDL_Window* window) {
   linear.address_mode_w = SDL_GPU_SAMPLERADDRESSMODE_CLAMP_TO_EDGE;
   state->linear_sampler = SDL_CreateGPUSampler(state->device, &linear);
   if(!state->linear_sampler) return fail("create linear sampler");
+  // Keep the point sampler available for integer sprite tags and UI rows.
+  // Fall back to the existing pixel filter if the optional sampler fails.
+  auto terrain = linear;
+  terrain.enable_anisotropy = true;
+  terrain.max_anisotropy = 8.0f;
+  state->terrain_sampler = SDL_CreateGPUSampler(state->device, &terrain);
   state_ = std::move(state);
   return true;
+}
+
+bool GpuPresenter::supports_anisotropy() const {
+  return state_ && state_->terrain_sampler;
 }
 
 bool GpuPresenter::init_offscreen() {
@@ -576,11 +588,15 @@ bool GpuPresenter::render_offscreen(std::span<const PreviewTexture> textures, st
     SDL_SetGPUStencilReference(pass, hd && !draw.shadow && (draw.sprite_tag != 0 || !draw.shadow_receiver) ? 1 : 0);
     const SDL_GPUBufferBinding vertex_binding{s.vertex_buffer, spans[i].vertex_offset};
     SDL_BindGPUVertexBuffers(pass, 0, &vertex_binding, 1);
-    const SDL_GPUTextureSamplerBinding image{s.images[draw.texture].texture, s.sampler};
-    SDL_BindGPUFragmentSamplers(pass, 0, &image, 1);
     const float draw_ambient = (hd && next == s.scene_add_pipeline) ? 1.35f : ambient;
+    // Orthographic battle framing keeps its original sampling.
+    const bool terrain = hd && anisotropy_ && s.terrain_sampler && view_proj.m[11] != 0.0f
+        && !draw.sprite_tag && !draw.shadow && draw.blend == PreviewBlend::Normal && draw_ambient < 0.999f;
+    const float sampling = terrain ? 2.0f : (hd ? 1.0f : 0.0f);
+    const SDL_GPUTextureSamplerBinding image{s.images[draw.texture].texture, terrain ? s.terrain_sampler : s.sampler};
+    SDL_BindGPUFragmentSamplers(pass, 0, &image, 1);
     const float uniforms[] = {draw_ambient, direction[0], direction[1], direction[2],
-        static_cast<float>(draw.sprite_tag), draw.shadow ? 1.0f : 0.0f, hd ? 1.0f : 0.0f, draw.repeat ? 1.0f : 0.0f,
+        static_cast<float>(draw.sprite_tag), draw.shadow ? 1.0f : 0.0f, sampling, draw.repeat ? 1.0f : 0.0f,
         sun[0], sun[1], sun[2], sun[3]};
     SDL_PushGPUFragmentUniformData(cmd, 0, uniforms, sizeof(uniforms));
     SDL_DrawGPUIndexedPrimitives(pass, spans[i].index_count, 1, spans[i].first_index, 0, 0);

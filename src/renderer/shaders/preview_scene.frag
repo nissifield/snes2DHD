@@ -7,7 +7,7 @@ layout(location = 3) in vec3 world_pos;
 layout(set = 2, binding = 0) uniform sampler2D image;
 layout(set = 3, binding = 0, std140) uniform DrawSettings {
     vec4 light;
-    vec4 flags;
+    vec4 flags; // sprite ID, shadow, sampling (0 stock, 1 pixel, 2 terrain), repeat
     vec4 sunlight;
 };
 
@@ -20,9 +20,12 @@ float sample_luma(vec4 t) {
 
 // Integrate a compact cosine kernel across each texel boundary. Only the
 // edge straddling a display pixel blends, so square steps survive magnification.
-vec3 bandlimited_pixel(vec4 center, vec4 x, vec4 y, vec2 uv, vec2 offset, vec2 radius, vec2 step_uv) {
-    vec2 distance = (0.5 - abs(offset)) / radius;
-    vec2 w = 0.5 - 0.5 * sin(1.570796327 * clamp(distance, 0.0, 1.0));
+vec2 edge_weight(vec2 offset, vec2 radius) {
+    vec2 edge = clamp((0.5 - abs(offset)) / radius, 0.0, 1.0);
+    return 0.5 - 0.5 * sin(1.570796327 * edge);
+}
+
+vec3 bandlimited_pixel(vec4 center, vec4 x, vec4 y, vec2 uv, vec2 offset, vec2 w, vec2 step_uv) {
     // Alpha holds the sprite ID. Never mix tags, transparent holes or layer edges.
     if (x.a != center.a) w.x = 0.0;
     if (y.a != center.a) w.y = 0.0;
@@ -37,8 +40,13 @@ vec3 bandlimited_pixel(vec4 center, vec4 x, vec4 y, vec2 uv, vec2 offset, vec2 r
 
 void main() {
     vec2 uv = flags.w > 0.0 ? fract(texcoord) : texcoord;
-    vec4 texel = texture(image, uv);
-    vec2 size = vec2(textureSize(image, 0));
+    ivec2 dims = textureSize(image, 0);
+    vec2 size = vec2(dims);
+    vec2 dx = dFdx(texcoord), dy = dFdy(texcoord);
+    // Ownership and holes always come from an exact source pixel.
+    bool terrain = flags.z == 2.0;
+    vec4 texel = terrain ? texelFetch(image, clamp(ivec2(uv * size), ivec2(0), dims - 1), 0)
+                         : texture(image, uv);
     vec2 footprint = fwidth(texcoord * size);
     if (flags.z == 0.0) {
         color = vec4(texel.rgb, 1.0);
@@ -101,15 +109,30 @@ void main() {
     }
 
     vec2 ts = 1.0 / size;
-    vec4 left = texture(image, uv - vec2(ts.x, 0.0));
-    vec4 right = texture(image, uv + vec2(ts.x, 0.0));
-    vec4 up = texture(image, uv - vec2(0.0, ts.y));
-    vec4 down = texture(image, uv + vec2(0.0, ts.y));
-    // Sampling follows the layer, independently of the profile's lighting.
+    vec4 left = textureGrad(image, uv - vec2(ts.x, 0.0), dx, dy);
+    vec4 right = textureGrad(image, uv + vec2(ts.x, 0.0), dx, dy);
+    vec4 up = textureGrad(image, uv - vec2(0.0, ts.y), dx, dy);
+    vec4 down = textureGrad(image, uv + vec2(0.0, ts.y), dx, dy);
     vec2 offset = fract(uv * size) - 0.5;
     vec2 radius = clamp(footprint * (is_sprite ? 0.5 : 0.85), vec2(0.001), vec2(0.5));
-    texel.rgb = bandlimited_pixel(texel, offset.x < 0.0 ? left : right,
-                                  offset.y < 0.0 ? up : down, uv, offset, radius, ts);
+    if (terrain) {
+        // Widen along the compressed axis as the plane recedes. A magnified
+        // SNES layer rarely reaches the hardware minification threshold.
+        vec2 span = sqrt((dx * dx + dy * dy) * size * size);
+        vec2 stretch = span / max(min(span.x, span.y), 0.001);
+        radius = mix(radius, vec2(0.5), smoothstep(1.05, 1.75, stretch));
+    }
+    vec2 weight = edge_weight(offset, radius);
+    if (terrain) {
+        // Preserve the plateau inside magnified texels while passing the true
+        // projection gradients to the anisotropic sampler, even across wraps.
+        vec2 coord = uv + (sign(offset) * weight - offset) * ts;
+        vec4 filtered = textureGrad(image, coord, dx, dy);
+        if (filtered.a == texel.a) texel.rgb = filtered.rgb;
+    } else {
+        texel.rgb = bandlimited_pixel(texel, offset.x < 0.0 ? left : right,
+                                      offset.y < 0.0 ? up : down, uv, offset, weight, ts);
+    }
 
     // Convert SNES sRGB pixel art into linear space for rich physically-based Octopath lighting.
     vec3 albedo = pow(max(texel.rgb, vec3(0.0)), vec3(2.1));

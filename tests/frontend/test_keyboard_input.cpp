@@ -112,6 +112,20 @@ auto main() -> int {
   check("click resume", true, menu.point(640, 190, 1280, 720, 4.0f / 3, true));
   check("resume immediately", Menu::Resume, menu.input(SDL_SCANCODE_RETURN, true));
 
+  check("anisotropy defaults on", true, menu.anisotropy);
+  check("ignore unavailable filter", false, menu.point(640, 410, 1280, 720, 4.0f / 3, true));
+  menu.can_filter = true;
+  check("select filter", true, menu.point(640, 410, 1280, 720, 4.0f / 3, true));
+  check("filter action", Menu::Anisotropy, menu.input(SDL_SCANCODE_RETURN, true));
+  menu.input(SDL_SCANCODE_UP, true);
+  check("display above filter", Menu::Display, menu.selected);
+  menu.input(SDL_SCANCODE_DOWN, true);
+  check("reach filter with keyboard", Menu::Anisotropy, menu.selected);
+  menu.anisotropy = false;
+  menu.toggle();
+  menu.toggle();
+  check("pause retains filter preference", false, menu.anisotropy);
+
   if(failures) {
     std::fprintf(stderr, "keyboard: %d failure(s)\n", failures);
     return 1;

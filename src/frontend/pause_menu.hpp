@@ -11,9 +11,12 @@
 namespace snes2dhd::detail {
 
 struct PauseMenu {
-  enum Action { Resume, Save, Load, Display, Fullscreen, Quit, Count, None };
+  enum Action { Resume, Save, Load, Display, Anisotropy, Fullscreen, Quit, Count, None };
   static constexpr int Width = 320, Height = 240;
+  static constexpr int RowHeight = 19;
   bool open = false;
+  bool anisotropy = true;
+  bool can_filter = false;
   int selected = Resume;
   bool confirming = false;
   const char* message = nullptr;
@@ -26,15 +29,19 @@ struct PauseMenu {
     message = nullptr;
   }
 
+  bool disabled(int item, bool available) const {
+    return (item == Display && !available) || (item == Anisotropy && (!available || !can_filter));
+  }
+
   bool point(float x, float y, int width, int height, float aspect, bool available) {
     const float w = std::min(width * 1.0f, height * aspect);
     const float h = w / aspect;
     if(w <= 0 || h <= 0) return false;
     x = (x - (width - w) / 2) * Width / w;
     y = (y - (height - h) / 2) * Height / h - 54;
-    if(x < 56 || x >= 264 || y < 0 || y >= Count * 22) return false;
-    const int item = static_cast<int>(y) / 22;
-    if(item == Display && !available) return false;
+    if(x < 56 || x >= 264 || y < 0 || y >= Count * RowHeight) return false;
+    const int item = static_cast<int>(y) / RowHeight;
+    if(disabled(item, available)) return false;
     if(selected != item) {
       selected = item;
       confirming = false;
@@ -53,11 +60,12 @@ struct PauseMenu {
     if(key == SDL_SCANCODE_UP || key == SDL_SCANCODE_DOWN) {
       const int step = key == SDL_SCANCODE_UP ? -1 : 1;
       do selected = (selected + step + Count) % Count;
-      while(selected == Display && !available);
+      while(disabled(selected, available));
       confirming = false;
       message = nullptr;
     }
     if(key != SDL_SCANCODE_RETURN && key != SDL_SCANCODE_SPACE) return None;
+    if(disabled(selected, available)) return None;
     if((selected == Quit || selected == Load) && !confirming) {
       confirming = true;
       message = nullptr;
@@ -97,16 +105,17 @@ struct PauseMenu {
     label(62, 35, "snes2DHD", mint);
     label(210, 35, "PAUSED", amber);
     const std::array<const char*, Count> names{
-        "Resume", "Save state", "Load state", "Graphics", "Fullscreen", "Close game"};
+        "Resume", "Save state", "Load state", "Graphics", "Anisotropy", "Fullscreen", "Close game"};
     for(int i = 0; i < Count; ++i) {
-      const float y = 54 + 22 * i;
+      const float y = 54 + RowHeight * i;
       const bool active = i == selected;
-      if(active) box(56, y, 208, 20, mint);
-      const auto fg = active ? ink : i == Display && !available ? 0x8195a5u : ivory;
-      label(64, y + 6, names[i], fg);
+      if(active) box(56, y, 208, RowHeight - 1, mint);
+      const auto fg = active ? ink : disabled(i, available) ? 0x8195a5u : ivory;
+      label(64, y + 5, names[i], fg);
       const char* value = i == Display ? (!available ? "Stock" : enabled ? "HD-2D" : "2D")
+          : i == Anisotropy ? (disabled(i, available) ? "--" : anisotropy ? "8x" : "Off")
           : i == Fullscreen ? (fullscreen ? "On" : "Off") : i == Save ? "F5" : i == Load ? "F9" : "";
-      label(256 - SDL_strlen(value) * 8, y + 6, value, fg);
+      label(256 - SDL_strlen(value) * 8, y + 5, value, fg);
     }
     box(62, 190, 196, 1, 0x30475e);
     label(62, 199, confirming ? "Enter again to confirm" : message ? message : "Enter select   Esc back",
