@@ -1,30 +1,74 @@
-![snes2DHD — original HD-2D concept art](./assets/branding/banner.png)
+![snes2DHD · original concept artwork](./assets/branding/banner.png)
 
 # snes2DHD
 
-An open-source SNES emulator being built to present unmodified games in an HD-2D style.
+**Press F2 to switch between Stock 2D and HD-2D in the same scene.** This open-source SNES emulator builds a lit 3D scene from the game’s own backgrounds and sprites. Switch views without restarting, patching your game or changing saves.
 
-**Built on [ares](https://github.com/ares-emulator/ares).** snes2DHD uses the ares SNES emulation core, developed by the ares team, Near and other contributors. Our work builds on their emulator rather than reimplementing SNES emulation.
+[**Desktop Preview 2**](https://github.com/nissifield/snes2DHD/releases/tag/desktop-preview-2) · [Download Linux x86-64](https://github.com/nissifield/snes2DHD/releases/download/desktop-preview-2/snes2dhd-desktop-linux-x86_64.tar.gz) · [Quick start](#quick-start) · [Report a visual issue](https://github.com/nissifield/snes2DHD/issues/new/choose)
 
-**Pre-alpha — experimental Linux builds.**
+## Pixel Focus
 
-The SDL3 frontend plays supported cartridges in stock 2D with audio, controller input and save states. The [M2 Linux preview](./docs/m2-preview.md) adds an experimental Vulkan renderer and original demos for flat layers, sprites and Mode 7.
+Desktop Preview 2 keeps character pixels square while distant scenery softens. Look at Crono’s hair against the awnings and Ark’s outline against the wall. [Read the change notes](https://github.com/nissifield/snes2DHD/tree/desktop-preview-2/docs/desktop-preview.md#what-changed) or [see how the filter works](https://github.com/nissifield/snes2DHD/tree/desktop-preview-2/docs/pixel-focus.md).
 
-The banner is original concept art, not emulator output.
+## See the difference
 
-## What HD-2D means here
+Each pair shows one emulated frame rendered twice at 1440 × 1080. The banner is concept art. The screenshots below come directly from the preview’s Vulkan renderer.
 
-The planned renderer combines **flat**, Octopath-like pixel sprites and layers in lit 3D scenes with **voxel**, 3dSen-like extruded tiles and sprites. Per-game profiles will choose and mix both styles within a game, tuning geometry, lighting and camera placement. **No profile = stock 2D.**
+### Chrono Trigger · Millennial Fair
 
-Our first showcase targets are **Terranigma (PAL/EU)** and **Chrono Trigger (US)** — comparison shots coming in M3.
+Look at the fountain and the striped awnings. The camera tips the square into perspective while the characters stay upright and cast shadows across the paving.
 
-## Play
+| Stock 2D | HD-2D |
+| :---: | :---: |
+| ![Crono at the fountain in Leene Square in Stock 2D](https://github.com/nissifield/snes2DHD/releases/download/desktop-preview-2/view-fair-stock.png) | ![Crono at the fountain in Leene Square in HD-2D](https://github.com/nissifield/snes2DHD/releases/download/desktop-preview-2/view-fair-hd.png) |
 
-Bring your own legally obtained ROM or generate the original test scenes from the [M2 preview guide](./docs/m2-preview.md). Linux previews are on the [releases page](https://github.com/nissifield/snes2DHD/releases) with a binary tarball, the matching source tarball and `SHA256SUMS`.
+### Chrono Trigger · Morning in Truce
 
-The Linux x86-64 binary needs a Fedora 44-era runtime and SDL3 from your distribution. The M2 preview uses Vulkan for HD-2D. Press **F2** with a matching profile to switch modes, **F5** to save and **F9** to load.
+The renderer locates the bedroom window in the live scene. Light falls across the floor and dust drifts through the sunbeams.
 
-Controller 1 uses the keyboard or the first connected standard gamepad while the window has focus:
+| Stock 2D | HD-2D |
+| :---: | :---: |
+| ![Window light in Crono’s bedroom in Stock 2D](https://github.com/nissifield/snes2DHD/releases/download/desktop-preview-2/view-window-stock.png) | ![Window light in Crono’s bedroom in HD-2D](https://github.com/nissifield/snes2DHD/releases/download/desktop-preview-2/view-window-hd.png) |
+
+### Terranigma · Crysta
+
+In the Elder’s house, selected wall and furniture tiles gain depth. Look at the table edges, the doorway and the shadows under the characters.
+
+| Stock 2D | HD-2D |
+| :---: | :---: |
+| ![Ark beside the dining table in the Elder’s house in Stock 2D](https://github.com/nissifield/snes2DHD/releases/download/desktop-preview-2/view-hall-stock.png) | ![Ark beside the dining table in the Elder’s house in HD-2D](https://github.com/nissifield/snes2DHD/releases/download/desktop-preview-2/view-hall-hd.png) |
+
+<details>
+<summary>More HD-2D screenshots · Gato, Crysta village and the world map</summary>
+
+**Gato at the fair.** The command window keeps its original lettering and shaded background. The camera faces the battlefield straight on while the window is open.
+
+![Gato battle with Attack, Tech, Item and the HP and MP panel](https://github.com/nissifield/snes2DHD/releases/download/desktop-preview-2/view-gato-hd.png)
+
+**Crysta village.** Ark stays sharp while the roof and distant grass soften outside the Elder’s house.
+
+![Ark beside a cottage and autumn trees in Crysta](https://github.com/nissifield/snes2DHD/releases/download/desktop-preview-2/view-crysta-hd.png)
+
+**Truce.** A gentler camera angle keeps paths and coastlines easy to follow.
+
+![Chrono Trigger world map near Truce](https://github.com/nissifield/snes2DHD/releases/download/desktop-preview-2/view-truce-hd.png)
+
+</details>
+
+## Quick start
+
+1. Extract the desktop archive and open the `snes2dhd` folder. Run `python3 launcher.py`.
+2. Choose **Open ROM…**, select your own legally obtained `.sfc` or `.smc` in a writable folder, enable **HD-2D** and choose **Start game**.
+3. Press **F2** during gameplay to compare views. **HD-2D on standby** means the current screen uses Stock 2D. The renderer switches back automatically.
+
+The desktop build targets **Fedora 45** with SDL3, Python 3.11+, PyGObject and GTK 4.10+. HD-2D requires Vulkan. The launcher recognises specific file revisions. Other revisions use Stock 2D. No games or saves are included.
+
+The [Chrono Trigger US profile](https://github.com/nissifield/snes2DHD/tree/desktop-preview-2/profiles/chrono-trigger-us) covers the opening, Truce and the fair, including the Gato battle. The launcher also recognises Schala Edition v2.2. The [Terranigma PAL/EU profile](https://github.com/nissifield/snes2DHD/tree/desktop-preview-2/profiles/terranigma-eu) includes Crysta and the Elder’s house, with support for Redux v1.9.3. Later areas use a mix of scene rules and general presets. Neither game has been tested end to end.
+
+**Esc** or the controller **Guide** button opens the pause menu. **F11** switches fullscreen. **F5** replaces the quick save and **F9** restores it. Quick saves (`.state`) and in-game saves (`.srm`) live beside your ROM. Back up both before changing builds.
+
+<details>
+<summary>Keyboard and gamepad controls</summary>
 
 | Key | Gamepad | Button |
 | --- | --- | --- |
@@ -35,43 +79,15 @@ Controller 1 uses the keyboard or the first connected standard gamepad while the
 | Enter | Start | Start |
 | Right Shift | Back / Select | Select |
 
-Follow the [playtesting guide](./docs/playtesting.md) to compare profile output with stock 2D and report problems.
+</details>
 
-## Contribute in 2 minutes
+## Build and contribute
 
-Pick a small task card, paste its prompt into your AI tool, and open a PR. Coding agents and browser chats are both welcome: [start here](./CONTRIBUTE.md).
+The showcase is a [tagged preview](https://github.com/nissifield/snes2DHD/tree/desktop-preview-2). For its exact sources and build instructions, see the [desktop guide](https://github.com/nissifield/snes2DHD/tree/desktop-preview-2/docs/desktop-preview.md). You can also try the [original demo scenes](./docs/m2-preview.md) without a commercial game.
 
-## Planned architecture
+Built on the [ares SNES core](https://github.com/ares-emulator/ares), snes2DHD reads live layers, sprite priorities and colour effects. A JSON profile selects camera angles, lighting and tiles to raise into geometry. The desktop frontend uses SDL3 and Vulkan. With no matching profile the game runs in Stock 2D.
 
-```mermaid
-flowchart TD
-    ROM[Your ROM] --> Core["ares SNES core — pinned, small tap patch set"]
-    Core -->|"PPU register and VRAM/OAM/CGRAM writes with scanlines; selected WRAM bytes"| Tap[Tap adapter]
-    Tap --> Frame["FrameState — plain, serialisable data"]
-    Frame --> Builder[Scene builder]
-    Profile[JSON profile] --> Builder
-    Builder --> Scene["Scene — planes, billboards, voxel meshes, lights, camera"]
-    Scene --> GPU["SDL3 GPU renderer — Vulkan / D3D12 / Metal"]
-    GPU --> FX["Post FX — depth of field, bloom, tilt-shift, shadows"]
-    FX --> Window[SDL3 window]
-    Input[SDL3 input] --> Core
-    Core -->|Audio directly| Audio[SDL3 audio]
-```
-
-Real-game FrameState dumps stay local. Repository test fixtures will use synthetic data only.
-
-## Roadmap
-
-| Milestone | Planned outcome |
-| --- | --- |
-| M0 — Repo & agent team | Contribution docs, task cards, review and CI setup |
-| M1 — It plays | ares core, stock 2D frontend, Linux technical previews |
-| M2 — Flat HD-2D | Planes, billboards, lighting and post effects |
-| M3 — Showcase profiles v1 | Terranigma and Chrono Trigger opening areas; comparison shots |
-| M4 — Voxel mode | Voxel geometry mixed with flat elements |
-| M5 — Profile inspector | In-app profile editing |
-
-See [ROADMAP.md](./ROADMAP.md) for milestone outcomes and [docs/design.md](./docs/design.md) for the full design.
+[Playtesting guide](./docs/playtesting.md) · [Contribution guide](./CONTRIBUTE.md) · [Design](./docs/design.md) · [Roadmap](./ROADMAP.md)
 
 ## Licences and credits
 
@@ -83,3 +99,5 @@ Project-original code is **AGPL-3.0-or-later**; profiles and project-original as
 - **Inspiration:** 3dSen by Geod Studio and Octopath Traveler's HD-2D look.
 
 snes2DHD is not affiliated with Nintendo, Square Enix or Quintet.
+
+Gameplay screenshots show output from user-supplied games. The respective rights holders retain ownership of the game artwork.

@@ -2,9 +2,9 @@
 
 The Linux build supports stock 2D playback, audio, save states and Controller 1 keyboard and gamepad input. The [M2 preview guide](./m2-preview.md) explains how to reproduce both original HD-2D test scenes.
 
-## Get the technical preview
+## Get the desktop preview
 
-Download a Linux preview from the [releases page](https://github.com/nissifield/snes2DHD/releases). It includes a Linux binary tarball (`snes2dhd-linux-x86_64.tar.gz`, requiring a Fedora 44-era runtime and system SDL3), the matching source tarball and `SHA256SUMS`. For game playtests, bring your own legally obtained ROM.
+Download [Desktop Preview 2](https://github.com/nissifield/snes2DHD/releases/tag/desktop-preview-2) for Fedora 45 on Linux x86-64. Extract the desktop archive and run `python3 launcher.py` in the extracted folder. Select your own legally obtained ROM and enable HD-2D. The launcher recognises supported revisions by file hash. A matching source archive and SHA256SUMS are on the same release page.
 
 ## Check your ROM revision
 
@@ -26,7 +26,7 @@ Compare the full hash locally with the profile's supported ROM hashes to check t
 
 ## Compare profile on and off
 
-On the M2 preview, launch with `snes2dhd --profile /path/to/profile.json /path/to/game.sfc` and press **F2** to switch between stock 2D and HD-2D in the same scene. Look for missing tiles, misplaced sprites, distracting lighting or depth, and anything that makes the game harder to read. Note the profile and preview version you used.
+In gameplay, press **F2** to switch between stock 2D and HD-2D in the same scene. Look for missing tiles, misplaced sprites, distracting lighting or depth, and anything that makes the game harder to read. Note the profile and preview version you used. In Chrono Trigger, try the fountain at Leene Square and the command window in the Gato fight. In Terranigma, compare the rooflines and doorways in Crysta.
 
 ## File a Playtest report
 
