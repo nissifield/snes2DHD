@@ -60,3 +60,26 @@ The TSV columns are `vram_addr`, `bpp` and `sha256`. Addresses are ascending hex
 The existing sprite matcher uses the first 4-bpp OBJ tile's graphics hash. The VRAM list also contains background tiles and tile-map data, so verify which address belongs to the intended sprite. Mode 7 linear graphics use a different layout.
 
 For scene selectors, compare samples during movement, dialogue, exits and return visits. Verify candidate bytes on the exact ROM revision before adding them to a profile. Keep game-derived dumps, saves and ROMs local. Profile files may contain verified graphics hashes and WRAM selectors.
+
+## Try a new game
+
+Start with two contrasting playable scenes and a third location that should remain in Stock 2D. For example, walk through a scrolling street into a furnished room, open dialogue, then visit the unhandled area and return. Repeat after loading a compatible state. Record what you actually played separately from the rules in the profile.
+
+1. **Identify the exact revision.** Hash the whole file including any copier header. Use a new game ID and a lowercase ROM digest. The packaged launcher lists specific profiles. For a new one, run `build/snes2dhd --profile "$PROFILE" --hd "$ROM"` directly.
+2. **Check the selector.** Sample both bytes of a location word during movement, menu transitions and return visits. Pass your own offsets to `tools/profiles/inspect_wram.py` with repeated `--wram` arguments. The defaults are for Terranigma. A story flag distinguishes frozen Crysta, while Chrono Trigger needs a menu check because the map number can persist. Verify each condition on your own game. More conditions win, with declaration order breaking ties. Omit a selectorless default until the third location reliably falls back.
+3. **Check every visible layer.** Start flat. Keep text readable as panels appear and disappear. A scene’s layer list replaces the preset list. An omitted active background can trigger whole-frame fallback. Check overlapping characters, doorways and shadows before raising a few stable architectural tiles. Chrono Trigger’s lighting and battle handling depend on game-specific code.
+4. **Verify the capture.** The snapshot tool warns on a mismatched ROM and can continue. Discard that run. A matched scene can still produce zero HD draws. Use a fresh output directory per attempt so old images cannot be mistaken for new ones.
+
+```sh
+python3 -I tools/profiles/validate.py "$PROFILE" || exit 1
+out=$(mktemp -d) || exit 1
+build/snes2dhd-gpu-snap --profile "$PROFILE" --load-state "$STATE" \
+  --frames 1 --size 1440x1080 --stock "$out/stock.ppm" --hd "$out/hd.ppm" "$ROM"
+printf 'Local captures in %s\n' "$out"
+```
+
+For an HD scene require the expected scene ID, `valid=1`, positive `draws` and two new nonempty images. For the unhandled location expect `scene=(none)`, zero draws and only a stock capture. Check automatic recovery, animation and audio during [normal playback](playtesting.md). A still image cannot verify pacing.
+
+### Saving profiles from C++
+
+The [profile library](../src/profile/profile.hpp) provides `upsert_layer_rule`, `upsert_sprite_rule`, `serialize_profile_json` and `save_profile_file`. Save to a working copy first. Saving writes resolved scenes inline, so shared presets expand and unused definitions disappear. The writer checks the result before replacing a file and returns an empty string on success. Review the diff and run the [schema validator](profile-format.md) before submitting a profile.

@@ -1,16 +1,14 @@
-snes2DHD  /  Desktop Preview 3  /  Audio and fullscreen performance
+snes2DHD  /  Desktop Preview 4  /  Adaptive resolution controls
 Chrono Trigger US and Terranigma PAL/EU
 Linux x86-64  ·  Fedora 45  ·  SDL3 + Vulkan
 
 WHAT CHANGED
 
-The player buffers audio before playback and can skip a late video frame
-to keep the music and game running on time. On demanding displays the
-HD-2D scene can step down to 1440p or 1080p. Resize the window to retry
-native resolution. Stock 2D and menu overlays keep their output resolution.
-
-Press F3 in HD-2D to try the new scenery filtering options. The default
-is Off. Adaptive edge filtering stays active at every level.
+You can now turn adaptive HD-2D resolution on or off in the launcher
+or pause menu. Both games share the setting. Leave it on to let the
+scene step down to 1440p or 1080p under heavy GPU load. Turn it off
+to restore native resolution. The player may skip late video frames
+to keep the music and game running on time.
 
 Upgrading from a previous build? Back up your .state and .srm files and
 extract this build into a fresh folder. Use its profiles and launcher.
@@ -70,7 +68,7 @@ or ~/.config/snes2dhd/desktop.json.
 
 FEEDBACK AND SOURCE
 
-https://github.com/nissifield/snes2DHD/releases/tag/desktop-preview-3
+https://github.com/nissifield/snes2DHD/releases/tag/desktop-preview-4
 https://github.com/nissifield/snes2DHD/issues/new/choose
 
 For visual issues, include the scene, your GPU, whether F2 helps and the

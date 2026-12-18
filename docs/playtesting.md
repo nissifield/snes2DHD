@@ -4,11 +4,11 @@ The Linux build supports stock 2D playback, audio, save states and Controller 1 
 
 ## Get the desktop preview
 
-Download [Desktop Preview 3](https://github.com/nissifield/snes2DHD/releases/tag/desktop-preview-3) for Fedora 45 on Linux x86-64. Extract the desktop archive and run `python3 launcher.py` in the extracted folder. Select your own legally obtained ROM and enable HD-2D. The launcher recognises supported revisions by file hash. A matching source archive and SHA256SUMS are on the same release page.
+Download [Desktop Preview 4](https://github.com/nissifield/snes2DHD/releases/tag/desktop-preview-4) for Fedora 45 on Linux x86-64. Extract the desktop archive and run `python3 launcher.py` in the extracted folder. Select your own legally obtained ROM and enable HD-2D. The launcher recognises supported revisions by file hash. A matching source archive and SHA256SUMS are on the same release page.
 
 ## Check playback timing
 
-Try the same area in a window and in fullscreen. Listen for interruptions in the music while walking, opening the pause menu and resuming. Compare Stock 2D and HD-2D with **F2**. If the sound stutters, report the game revision, scene, display resolution, graphics mode, **F3** setting, GPU and audio device. Keep your saves and ROM private.
+Try the same area in a window and in fullscreen. Listen for interruptions in the music while walking, opening the pause menu and resuming. Compare Stock 2D and HD-2D with **F2**. If the sound stutters, report the game revision, scene, display resolution, graphics mode, adaptive resolution setting, **F3** setting, GPU and audio device. Keep your saves and ROM private.
 
 ## Check your ROM revision
 

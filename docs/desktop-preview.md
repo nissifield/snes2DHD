@@ -1,19 +1,16 @@
-# Desktop Preview 3 · Audio and fullscreen performance
+# Desktop Preview 4 · Adaptive resolution controls
 
-[Download the release](https://github.com/nissifield/snes2DHD/releases/tag/desktop-preview-3) · [Compare with Desktop Preview 2](https://github.com/nissifield/snes2DHD/compare/desktop-preview-2...desktop-preview-3)
+[Download the release](https://github.com/nissifield/snes2DHD/releases/tag/desktop-preview-4) · [Compare with Desktop Preview 3](https://github.com/nissifield/snes2DHD/compare/desktop-preview-3...desktop-preview-4)
 
 ## What changed
 
-- **Audio timing** — The desktop player buffers audio before playback and refills it after loading a state. If the GPU is busy, the player can skip a display update while the game and sound continue. The ares core and its audio sample generation are unchanged.
-- **Adaptive resolution** — HD-2D starts at the window’s pixel resolution. If the GPU misses at least four presentations in a group of 60 attempts, the renderer lowers the scene height to 1440p, then to 1080p if needed. It never increases a smaller scene to reach those limits. Resizing the window resets the limit. Stock 2D, menus and separate text overlays keep their output resolution.
-- **Rendering performance** — Solid backdrops use a single colour texel. Sprite and background capture share a VRAM snapshot. The renderer avoids redundant sampling during lighting and blur.
-- **Scenery filtering** — Adaptive filtering softens repeating patterns on tilted surfaces. Optional anisotropic filtering starts at **Off**. Choose **2×**, **4×** or **8×** in the launcher, or cycle through supported levels with **F3** or the pause menu in HD-2D. Both games share the saved setting. Some fine patterns can still shimmer.
+- **Choose adaptive or native HD-2D resolution.** The launcher’s **Adaptive HD-2D resolution** switch and **Esc → Adaptive resolution** share one saved setting across both games. It starts **On**. Turn it **Off** to restore native scene resolution on the next displayed frame. A busy GPU may display fewer frames to keep audio and emulation on time.
+- **Compare scenery in motion.** The [terrain playtest](./playtesting.md#terrain-filtering-playtest-75) found little benefit from two alternative filters. Preview 4 keeps the Preview 3 filter. Anisotropy remains independent and defaults to **Off**. Press **F3** in HD-2D to cycle supported levels.
+- **For profile authors**, the C++ library now supports editing layer and sprite rules and saving validated profile JSON atomically. The [authoring guide](./m3-profiling.md#try-a-new-game) covers testing a new game and preserving shared presets. This build has no in-game profile editor.
 
-See the [filtering notes](./pixel-focus.md) and [playtesting guide](./playtesting.md) for details.
+## How adaptive resolution works
 
-## Adaptive resolution control in development builds
-
-The launcher’s **Adaptive HD-2D resolution** switch and **Esc → Adaptive resolution** share one saved setting for both games. It defaults to **On**. Choose **Off** to restore native scene resolution immediately. A busy GPU may display fewer frames to keep audio on time. Switching back on starts a fresh measurement window. This control is available in builds after Desktop Preview 3 and works independently of F3 filtering.
+HD-2D starts at the window’s pixel resolution. After at least four missed presentations in 60 attempts, a large scene can step down to 1440p and then 1080p. Smaller scenes stay at their original size. Resizing the window or turning adaptive resolution back on starts a fresh measurement. Stock 2D, menus and separate text overlays keep their output resolution.
 
 ## Install on Fedora 45
 
