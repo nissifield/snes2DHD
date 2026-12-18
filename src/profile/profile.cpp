@@ -1,12 +1,17 @@
 #include <profile/profile.hpp>
 
+#include <algorithm>
 #include <charconv>
+#include <chrono>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <cstdio>
 #include <filesystem>
+#include <format>
 #include <fstream>
 #include <limits>
+#include <stdexcept>
 #include <string>
 #include <string_view>
 #include <system_error>
@@ -814,6 +819,38 @@ auto parse_scene(const JsonValue& v, std::size_t index, const PresetMap& presets
   return true;
 }
 
+auto json_string(std::string_view value) -> std::string {
+  std::string out = "\"";
+  for(unsigned char c : value) {
+    if(c == '"' || c == '\\') out += '\\';
+    if(c < 0x20) out += std::format("\\u{:04x}", c);
+    else out += static_cast<char>(c);
+  }
+  out += '"';
+  if(std::ranges::any_of(value, [](unsigned char c) { return c >= 0x80; })) {
+    JsonValue parsed;
+    std::string error;
+    if(!JsonParser(out).parse(parsed, error)) throw std::invalid_argument(error);
+  }
+  return out;
+}
+
+auto json_float(float value) -> std::string {
+  if(!std::isfinite(value)) throw std::invalid_argument("non-finite profile number");
+  // The shortest decimal for FLT_MAX exceeds the schema's upper bound.
+  if(std::abs(value) == std::numeric_limits<float>::max()) return std::format("{}", double(value));
+  return std::format("{}", value);
+}
+
+auto json_mode(RenderMode mode) -> std::string_view {
+  switch(mode) {
+    case RenderMode::Stock2D: return "stock2d";
+    case RenderMode::Flat: return "flat";
+    case RenderMode::Voxel: return "voxel";
+  }
+  throw std::invalid_argument("invalid render mode");
+}
+
 }  // namespace
 
 bool Profile::matches_rom(std::string_view sha256) const {
@@ -990,6 +1027,129 @@ LoadResult load_profile_file(const std::string& path) {
   content.resize(bytes_read);
 
   return parse_profile_json(content);
+}
+
+std::string serialize_profile_json(const Profile& profile) {
+  std::string out = std::format("{{\n  \"schema_version\": {},\n  \"game_id\": {},\n  \"rom_sha256\": [",
+                                profile.schema_version, json_string(profile.game_id));
+  for(std::size_t i = 0; i < profile.rom_sha256.size(); ++i) {
+    if(i) out += ", ";
+    out += json_string(profile.rom_sha256[i]);
+  }
+  out += "],\n  \"scenes\": [";
+  for(std::size_t i = 0; i < profile.scenes.size(); ++i) {
+    const auto& scene = profile.scenes[i];
+    if(i) out += ',';
+    out += "\n    {\n      \"id\": " + json_string(scene.id);
+    auto array = [&](std::string_view name, const auto& entries, auto render) {
+      if(entries.empty()) return;
+      out += std::format(",\n      \"{}\": [", name);
+      for(std::size_t j = 0; j < entries.size(); ++j) {
+        if(j) out += ',';
+        out += "\n        {" + render(entries[j]) + "}";
+      }
+      out += "\n      ]";
+    };
+    if(!scene.wram_match.empty()) {
+      array("wram_match", scene.wram_match, [](const WramCondition& c) {
+        return std::format(R"("addr": {}, "value": {}, "mask": {})", c.addr, c.value, c.mask);
+      });
+    } else if(scene.has_selector) {
+      out += std::format(",\n      \"wram_addr\": {},\n      \"wram_value\": {}", scene.wram_addr, scene.wram_value);
+    }
+    const auto& camera = scene.camera;
+    const auto& light = scene.light;
+    out += ",\n      \"camera\": {" + std::format(R"("fov_deg": {}, "pitch_deg": {}, "distance": {})",
+        json_float(camera.fov_deg), json_float(camera.pitch_deg), json_float(camera.distance)) + "}";
+    out += ",\n      \"light\": {" + std::format(
+        R"("ambient": {}, "dir_x": {}, "dir_y": {}, "dir_z": {}, "bloom": {}, "dof": {})",
+        json_float(light.ambient), json_float(light.dir_x), json_float(light.dir_y),
+        json_float(light.dir_z), json_float(light.bloom), json_float(light.dof)) + "}";
+    if(scene.mode7_hdma_override) out += ",\n      \"mode7_hdma_override\": true";
+    if(scene.allow_color_math) out += ",\n      \"allow_color_math\": true";
+    array("layers", scene.layers, [](const LayerRule& rule) {
+      return std::format(
+          R"("layer": {}, "mode": "{}", "depth": {}, "tilt_deg": {}, "overlay": {}, "shadow_receiver": {})",
+          rule.layer, json_mode(rule.mode), json_float(rule.depth), json_float(rule.tilt_deg),
+          rule.overlay, rule.shadow_receiver);
+    });
+    auto tile_fields = [](const auto& rule) {
+      auto fields = std::format(R"("tile_hash": {}, "mode": "{}", "depth_bias": {})",
+                                json_string(rule.tile_hash), json_mode(rule.mode), json_float(rule.depth_bias));
+      if(rule.extrusion_depth != 0) fields += ", \"extrusion_depth\": " + json_float(rule.extrusion_depth);
+      return fields;
+    };
+    array("sprites", scene.sprites, [&](const SpriteRule& rule) {
+      return tile_fields(rule) + ", \"height_scale\": " + json_float(rule.height_scale);
+    });
+    array("tiles", scene.tiles, tile_fields);
+    out += "\n    }";
+  }
+  out += "\n  ]\n}\n";
+  return out;
+}
+
+std::string save_profile_file(const std::string& path, const Profile& profile) {
+  if(path.empty() || path.find('\0') != std::string::npos) return "invalid profile path";
+  std::string json;
+  try {
+    json = serialize_profile_json(profile);
+  } catch(const std::invalid_argument& error) {
+    return error.what();
+  }
+  const auto result = parse_profile_json(json);
+  if(!result.profile) return result.error;
+  if(!result.warnings.empty()) return result.warnings.front();
+  if(result.profile->scenes != profile.scenes) return "profile scenes changed during serialization";
+  // The loader accepts legacy short IDs, but authored profiles require SHA-256.
+  for(const auto& scene : profile.scenes) {
+    for(const auto& sprite : scene.sprites) {
+      if(!is_valid_sha256_hex(sprite.tile_hash)) return "invalid sprite tile_hash in scene " + scene.id;
+    }
+  }
+
+  // An interrupted save must not block the next one or truncate another writer's file.
+  const auto stamp = std::chrono::steady_clock::now().time_since_epoch().count();
+  const auto tmp = std::format("{}.{}.tmp", path, stamp);
+  auto* file = std::fopen(tmp.c_str(), "wbx");
+  if(!file) return "cannot create temporary profile: " + tmp;
+  const bool written = std::fwrite(json.data(), 1, json.size(), file) == json.size() && !std::ferror(file);
+  if(std::fclose(file) != 0 || !written) {
+    std::remove(tmp.c_str());
+    return "failed to write temporary profile: " + tmp;
+  }
+  std::error_code ec;
+  std::filesystem::rename(tmp, path, ec);
+  if(ec) {
+    std::remove(tmp.c_str());
+    return "failed to replace profile " + path + ": " + ec.message();
+  }
+  return {};
+}
+
+bool upsert_layer_rule(SceneRule& scene, const LayerRule& rule) {
+  if(rule.layer < 0 || rule.layer > 3 || !std::isfinite(rule.depth)
+      || !std::isfinite(rule.tilt_deg) || std::abs(rule.tilt_deg) > 90) return false;
+  auto it = std::ranges::find(scene.layers, rule.layer, &LayerRule::layer);
+  if(it == scene.layers.end()) scene.layers.push_back(rule);
+  else *it = rule;
+  std::ranges::sort(scene.layers, {}, &LayerRule::layer);
+  return true;
+}
+
+bool upsert_sprite_rule(SceneRule& scene, const SpriteRule& rule) {
+  if(!has_non_whitespace(rule.tile_hash) || !std::isfinite(rule.depth_bias)
+      || !std::isfinite(rule.height_scale) || rule.height_scale <= 0
+      || !std::isfinite(rule.extrusion_depth) || rule.extrusion_depth < 0 || rule.extrusion_depth > 10) return false;
+  const auto hash = to_lower_ascii(rule.tile_hash);
+  for(auto& sprite : scene.sprites) {
+    if(to_lower_ascii(sprite.tile_hash) == hash) {
+      sprite = rule;
+      return true;
+    }
+  }
+  scene.sprites.push_back(rule);
+  return true;
 }
 
 }  // namespace snes2dhd::profile

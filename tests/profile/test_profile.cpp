@@ -7,6 +7,7 @@
 #include <cstdio>
 #include <filesystem>
 #include <fstream>
+#include <limits>
 #include <string>
 
 namespace {
@@ -70,6 +71,17 @@ auto main() -> int {
     check("valid no warnings", res.warnings.empty());
     if(res.profile) {
       const Profile& p = *res.profile;
+      auto edited = p;
+      edited.game_id = "Test \"A\"\\B\n\té";
+      edited.game_id.push_back('\0');
+      edited.scenes[0].id = "Scene\r\b\f\x1f\"\\";
+      edited.scenes[0].camera.distance = std::nextafter(1.0f, 2.0f);
+      edited.scenes[0].layers[0].depth = std::numeric_limits<float>::max();
+      edited.scenes[0].sprites[0].extrusion_depth = 0.125f;
+      const auto serialized = serialize_profile_json(edited);
+      const auto round_trip = parse_profile_json(serialized);
+      check("escaped multi-scene round trip", round_trip.profile == edited && round_trip.warnings.empty());
+      check("deterministic JSON", serialized == serialize_profile_json(edited));
       check("schema_version == 1", p.schema_version == 1);
       check("game_id unicode escape", p.game_id == "synthetic-demo-01");
       check("rom_sha256 count", p.rom_sha256.size() == 2);
@@ -222,6 +234,52 @@ auto main() -> int {
     const auto valid_file_res = load_profile_file(valid_path.string());
     check("load valid file", valid_file_res.profile.has_value() && valid_file_res.profile->matches_rom(kHashUpper));
 
+    Profile edited;
+    edited.game_id = "edited";
+    edited.rom_sha256 = {kHashLower};
+    auto& scene = edited.scenes.emplace_back();
+    scene.id = "default";
+    scene.sprites.push_back({kHashUpper, RenderMode::Voxel, -0.125f, 1.25f, 0.5f});
+    const auto original = dir / "original.json";
+    std::filesystem::create_hard_link(valid_path, original);
+    check("save profile", save_profile_file(valid_path.string(), edited).empty());
+    check("saved file round trip", load_profile_file(valid_path.string()).profile == edited);
+    check("atomic replacement leaves old inode intact", load_profile_file(original.string()).profile == valid_file_res.profile);
+
+    auto invalid = edited;
+    invalid.rom_sha256.clear();
+    check("cannot save missing hashes", !save_profile_file(valid_path.string(), invalid).empty());
+    invalid = edited;
+    invalid.schema_version++;
+    check("cannot save wrong version", !save_profile_file(valid_path.string(), invalid).empty());
+    invalid = edited;
+    invalid.scenes[0].camera.distance = std::numeric_limits<float>::infinity();
+    check("cannot save infinity", !save_profile_file(valid_path.string(), invalid).empty());
+    invalid = edited;
+    invalid.scenes[0].sprites[0].tile_hash = "a1b2";
+    check("cannot author legacy sprite IDs", !save_profile_file(valid_path.string(), invalid).empty());
+    invalid = edited;
+    invalid.scenes[0].id.clear();
+    check("cannot save blank scene ID", !save_profile_file(valid_path.string(), invalid).empty());
+    invalid = edited;
+    invalid.game_id = "\xff";
+    check("cannot save malformed UTF-8", !save_profile_file(valid_path.string(), invalid).empty());
+    invalid = edited;
+    invalid.scenes[0].wram_match = {{1, 2}};
+    check("cannot silently enable a selector", !save_profile_file(valid_path.string(), invalid).empty());
+    check("rejected edits preserve last save", load_profile_file(valid_path.string()).profile == edited);
+
+    const auto blocked = dir / "blocked" / "profile.json";
+    std::filesystem::create_directories(blocked);
+    check("rename failure reported", !save_profile_file(blocked.string(), edited).empty());
+    std::filesystem::remove(blocked);
+    check("rename failure cleaned up", std::filesystem::is_empty(blocked.parent_path()));
+    std::filesystem::create_hard_link(original, valid_path.string() + ".tmp");
+    edited.game_id = "recovered";
+    check("can save alongside stale temporary file", save_profile_file(valid_path.string(), edited).empty()
+        && load_profile_file(valid_path.string()).profile == edited);
+    check("stale temporary file untouched", load_profile_file(valid_path.string() + ".tmp").profile == valid_file_res.profile);
+
     const auto oversized_path = dir / "oversized.json";
     {
       std::ofstream f(oversized_path, std::ios::binary);
@@ -248,6 +306,7 @@ auto main() -> int {
     const auto res = parse_profile_json(json);
     check("preset+wram_match parse ok", res.profile.has_value() && res.error.empty() && res.warnings.empty());
     if(res.profile && res.profile->scenes.size() == 2) {
+      check("resolved presets and masks round trip", parse_profile_json(serialize_profile_json(*res.profile)).profile == res.profile);
       const auto& s0 = res.profile->scenes[0];
       check("preset override camera", approx(s0.camera.fov_deg, 48.0f) && approx(s0.camera.pitch_deg, 28.0f) && approx(s0.camera.distance, 13.0f));
       check("preset override light", approx(s0.light.ambient, 0.55f) && approx(s0.light.bloom, 0.4f) && approx(s0.light.dof, 0.2f));
@@ -321,6 +380,7 @@ auto main() -> int {
     const auto res = parse_profile_json(json);
     check("tiles: preset inherit+override ok", res.profile && res.error.empty() && res.warnings.empty());
     if(res.profile && res.profile->scenes.size() == 2) {
+      check("tile rules round trip", parse_profile_json(serialize_profile_json(*res.profile)).profile == res.profile);
       const auto& t0 = res.profile->scenes[0].tiles;
       const auto& t1 = res.profile->scenes[1].tiles;
       check("tiles: inherited from preset", t0.size() == 1 && t0[0].tile_hash == kHashLower
@@ -334,6 +394,35 @@ auto main() -> int {
     expect_rejected("tiles: invalid mode rejected", valid_prefix + R"("scenes":[{"id":"s","tiles":[{"tile_hash":")" + kHashLower + R"(","mode":"Voxel"}]}]})");
     expect_rejected("tiles: extrusion_depth <= 0 rejected", valid_prefix + R"("scenes":[{"id":"s","tiles":[{"tile_hash":")" + kHashLower + R"(","mode":"voxel","extrusion_depth":0}]}]})");
     expect_rejected("tiles: extrusion_depth > 10 rejected", valid_prefix + R"("scenes":[{"id":"s","tiles":[{"tile_hash":")" + kHashLower + R"(","mode":"voxel","extrusion_depth":10.5}]}]})");
+  }
+
+  // 10. Rule edits preserve ordering and reject bad inputs before changing the scene.
+  {
+    SceneRule scene;
+    const LayerRule overlay{3, RenderMode::Flat, 0.125f, 30, true, false};
+    check("insert layers", upsert_layer_rule(scene, {3}) && upsert_layer_rule(scene, {0}));
+    check("update layer", upsert_layer_rule(scene, overlay)
+        && scene.layers == std::vector<LayerRule>{{0}, overlay});
+    const SpriteRule sprite{kHashUpper, RenderMode::Voxel, -0.5f, 1.5f, 0.2f};
+    check("insert sprites", upsert_sprite_rule(scene, {kHashLower}) && upsert_sprite_rule(scene, {kHashAlt}));
+    check("update sprite ignoring case", upsert_sprite_rule(scene, sprite)
+        && scene.sprites == std::vector<SpriteRule>{sprite, {kHashAlt}});
+
+    const auto before = scene;
+    const float nan = std::numeric_limits<float>::quiet_NaN();
+    const float inf = std::numeric_limits<float>::infinity();
+    check("reject invalid layers", !upsert_layer_rule(scene, {-1}) && !upsert_layer_rule(scene, {4})
+        && !upsert_layer_rule(scene, {0, RenderMode::Flat, inf})
+        && !upsert_layer_rule(scene, {0, RenderMode::Flat, 0, nan})
+        && !upsert_layer_rule(scene, {0, RenderMode::Flat, 0, 91}));
+    check("reject invalid sprites", !upsert_sprite_rule(scene, {}) && !upsert_sprite_rule(scene, {"  "})
+        && !upsert_sprite_rule(scene, {kHashLower, RenderMode::Flat, nan})
+        && !upsert_sprite_rule(scene, {kHashLower, RenderMode::Flat, 0, inf})
+        && !upsert_sprite_rule(scene, {kHashLower, RenderMode::Flat, 0, 0})
+        && !upsert_sprite_rule(scene, {kHashLower, RenderMode::Flat, 0, -1})
+        && !upsert_sprite_rule(scene, {kHashLower, RenderMode::Flat, 0, 1, nan})
+        && !upsert_sprite_rule(scene, {kHashLower, RenderMode::Flat, 0, 1, 11}));
+    check("invalid edits leave scene unchanged", scene == before);
   }
 
   if(failures) {

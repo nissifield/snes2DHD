@@ -105,4 +105,11 @@ struct LoadResult {
 LoadResult parse_profile_json(std::string_view json_text);
 LoadResult load_profile_file(const std::string& path);
 
+// Writes resolved scenes inline. Throws std::invalid_argument for unrepresentable values.
+std::string serialize_profile_json(const Profile& profile);
+// Returns an empty string on success, or an error without replacing the file.
+std::string save_profile_file(const std::string& path, const Profile& profile);
+bool upsert_layer_rule(SceneRule& scene, const LayerRule& rule);
+bool upsert_sprite_rule(SceneRule& scene, const SpriteRule& rule);
+
 }  // namespace snes2dhd::profile
