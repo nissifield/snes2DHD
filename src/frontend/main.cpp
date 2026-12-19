@@ -2,7 +2,7 @@
 #include <core/hd_frame.hpp>
 
 #include <frontend/frame_pacer.hpp>
-#include <frontend/gamepad_input.hpp>
+#include <frontend/gamepads.hpp>
 #include <frontend/hd_preview.hpp>
 #include <frontend/keyboard_input.hpp>
 #include <frontend/render_toggle.hpp>
@@ -86,36 +86,6 @@ auto preference_path(const char* name) -> std::filesystem::path {
   if(const auto* home = std::getenv("HOME"); home && *home)
     return std::filesystem::path(home) / ".config" / "snes2dhd" / name;
   return {};
-}
-
-auto open_first_gamepad() -> SDL_Gamepad* {
-  int count = 0;
-  SDL_JoystickID* ids = SDL_GetGamepads(&count);
-  if(!ids) return nullptr;
-  SDL_Gamepad* pad = nullptr;
-  for(int i = 0; i < count && !pad; i++) pad = SDL_OpenGamepad(ids[i]);
-  SDL_free(ids);
-  return pad;
-}
-
-auto read_gamepad(SDL_Gamepad* pad) -> snes2dhd::detail::GamepadSnapshot {
-  snes2dhd::detail::GamepadSnapshot snap{};
-  if(!pad) return snap;
-  snap.south = SDL_GetGamepadButton(pad, SDL_GAMEPAD_BUTTON_SOUTH);
-  snap.east = SDL_GetGamepadButton(pad, SDL_GAMEPAD_BUTTON_EAST);
-  snap.west = SDL_GetGamepadButton(pad, SDL_GAMEPAD_BUTTON_WEST);
-  snap.north = SDL_GetGamepadButton(pad, SDL_GAMEPAD_BUTTON_NORTH);
-  snap.dpad_up = SDL_GetGamepadButton(pad, SDL_GAMEPAD_BUTTON_DPAD_UP);
-  snap.dpad_down = SDL_GetGamepadButton(pad, SDL_GAMEPAD_BUTTON_DPAD_DOWN);
-  snap.dpad_left = SDL_GetGamepadButton(pad, SDL_GAMEPAD_BUTTON_DPAD_LEFT);
-  snap.dpad_right = SDL_GetGamepadButton(pad, SDL_GAMEPAD_BUTTON_DPAD_RIGHT);
-  snap.left_shoulder = SDL_GetGamepadButton(pad, SDL_GAMEPAD_BUTTON_LEFT_SHOULDER);
-  snap.right_shoulder = SDL_GetGamepadButton(pad, SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER);
-  snap.start = SDL_GetGamepadButton(pad, SDL_GAMEPAD_BUTTON_START);
-  snap.back = SDL_GetGamepadButton(pad, SDL_GAMEPAD_BUTTON_BACK);
-  snap.left_x = SDL_GetGamepadAxis(pad, SDL_GAMEPAD_AXIS_LEFTX);
-  snap.left_y = SDL_GetGamepadAxis(pad, SDL_GAMEPAD_AXIS_LEFTY);
-  return snap;
 }
 
 }  // namespace
@@ -246,7 +216,7 @@ auto main(int argc, char** argv) -> int {
   SDL_Texture* menu_texture = nullptr;
   SDL_Texture* texture = nullptr;
   SDL_AudioStream* audio_stream = nullptr;
-  SDL_Gamepad* gamepad = open_first_gamepad();
+  snes2dhd::detail::Gamepads gamepads;
   bool audio_inited = false;
   std::uint32_t texture_width = 0, texture_height = 0;
 
@@ -257,7 +227,7 @@ auto main(int argc, char** argv) -> int {
         std::fprintf(stderr, "sram save: %s\n", error.c_str());
       }
     }
-    if(gamepad) SDL_CloseGamepad(gamepad);
+    gamepads.close();
     if(audio_stream) SDL_DestroyAudioStream(audio_stream);
     if(audio_inited) SDL_QuitSubSystem(SDL_INIT_AUDIO);
     if(texture) SDL_DestroyTexture(texture);
@@ -385,13 +355,14 @@ auto main(int argc, char** argv) -> int {
 
   const snes2dhd::Frame* current = nullptr;
   float menu_aspect = snes2dhd::detail::DisplayAspect;
-  bool suppress_menu_buttons = false;
+  bool suppress_menu_buttons = true;
   snes2dhd::detail::BackgroundAnimation background_animation;
   long frames = 0;
   for(;;) {
     SDL_Event event;
     bool quit = false;
     while(SDL_PollEvent(&event)) {
+      const auto button = gamepads.process(event);
       if(event.type == SDL_EVENT_QUIT) {
         quit = true;
       } else if(menu.open && event.type == SDL_EVENT_MOUSE_MOTION) {
@@ -400,8 +371,7 @@ auto main(int argc, char** argv) -> int {
           menu.point(event.motion.x, event.motion.y, w, h, menu_aspect, gpu.has_value());
       } else if((menu.open && event.type == SDL_EVENT_MOUSE_BUTTON_DOWN && event.button.button == SDL_BUTTON_LEFT) ||
                 (event.type == SDL_EVENT_KEY_DOWN && !event.key.repeat) ||
-                (event.type == SDL_EVENT_GAMEPAD_BUTTON_DOWN && gamepad &&
-                 event.gbutton.which == SDL_GetGamepadID(gamepad) && SDL_GetKeyboardFocus() == window)) {
+                (button != SDL_GAMEPAD_BUTTON_INVALID && SDL_GetKeyboardFocus() == window)) {
         SDL_Scancode key = SDL_SCANCODE_UNKNOWN;
         if(event.type == SDL_EVENT_MOUSE_BUTTON_DOWN) {
           int w, h;
@@ -409,15 +379,18 @@ auto main(int argc, char** argv) -> int {
              !menu.point(event.button.x, event.button.y, w, h, menu_aspect, gpu.has_value())) continue;
           key = SDL_SCANCODE_RETURN;
         } else if(event.type == SDL_EVENT_KEY_DOWN) key = event.key.scancode;
-        else if(event.gbutton.button == SDL_GAMEPAD_BUTTON_GUIDE) key = SDL_SCANCODE_ESCAPE;
+        else if(button == SDL_GAMEPAD_BUTTON_GUIDE ||
+                button == SDL_GAMEPAD_BUTTON_LEFT_STICK) key = SDL_SCANCODE_ESCAPE;
+        else if(button == SDL_GAMEPAD_BUTTON_RIGHT_STICK) key = SDL_SCANCODE_F2;
         else if(menu.open) {
-          switch(event.gbutton.button) {
+          switch(button) {
             case SDL_GAMEPAD_BUTTON_DPAD_UP: key = SDL_SCANCODE_UP; break;
             case SDL_GAMEPAD_BUTTON_DPAD_DOWN: key = SDL_SCANCODE_DOWN; break;
             case SDL_GAMEPAD_BUTTON_SOUTH: key = SDL_SCANCODE_RETURN; break;
             case SDL_GAMEPAD_BUTTON_EAST: key = SDL_SCANCODE_ESCAPE; break;
           }
         }
+        if(key == SDL_SCANCODE_UNKNOWN) continue;
         if(menu.open) suppress_menu_buttons = true;
         auto action = menu.input(key, gpu.has_value());
         if(key == SDL_SCANCODE_F2 && gpu) action = Menu::Display;
@@ -467,12 +440,6 @@ auto main(int argc, char** argv) -> int {
             SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "Save state", error.c_str(), window);
           }
         }
-      } else if(event.type == SDL_EVENT_GAMEPAD_ADDED && !gamepad) {
-        gamepad = SDL_OpenGamepad(event.gdevice.which);
-      } else if(event.type == SDL_EVENT_GAMEPAD_REMOVED && gamepad &&
-                event.gdevice.which == SDL_GetGamepadID(gamepad)) {
-        SDL_CloseGamepad(gamepad);
-        gamepad = open_first_gamepad();
       }
     }
     if(quit) break;
@@ -483,12 +450,11 @@ auto main(int argc, char** argv) -> int {
     const bool focused = SDL_GetKeyboardFocus() == window;
     const auto pressed = keys ? std::span<const bool>(keys, SDL_SCANCODE_COUNT)
                               : std::span<const bool>();
-    const auto pad_snapshot = read_gamepad(gamepad);
     auto buttons = snes2dhd::detail::keyboard_buttons(pressed, focused) |
-                   snes2dhd::detail::gamepad_buttons(pad_snapshot, focused);
+                   gamepads.buttons(focused);
     if(suppress_menu_buttons) {
       constexpr auto mask = snes2dhd::ButtonStart | snes2dhd::ButtonA | snes2dhd::ButtonB;
-      if(!(buttons & mask)) suppress_menu_buttons = false;
+      if(focused && !(buttons & mask)) suppress_menu_buttons = false;
       buttons &= ~mask;
     }
     snes2dhd::set_buttons(menu.open ? 0 : buttons);

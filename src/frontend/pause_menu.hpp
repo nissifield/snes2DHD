@@ -139,7 +139,7 @@ struct PauseMenu {
       label(256 - SDL_strlen(value) * 8, y + 5, value, fg);
     }
     box(62, 190, 196, 1, 0x30475e);
-    label(62, 199, confirming ? "Enter again to confirm" : message ? message : "Enter select   Esc back",
+    label(62, 199, confirming ? "Select again to confirm" : message ? message : "Bottom: OK   Right: back",
           confirming || message ? amber : mint);
     const bool ok = SDL_RenderPresent(r);
     SDL_DestroyRenderer(r);

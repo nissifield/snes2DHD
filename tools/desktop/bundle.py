@@ -19,7 +19,7 @@ def main():
     if args.binary.name != "snes2dhd" or not str(args.output).endswith(".tar.gz"):
         parser.error("expected a snes2dhd executable and a .tar.gz destination")
     branding = ROOT / "assets/branding"
-    files = [args.binary, HERE / "launcher.py", HERE / "install.py", HERE / "README.txt",
+    files = [args.binary, args.binary.with_name("liblauncher_pad.so"), HERE / "launcher.py", HERE / "install.py", HERE / "README.txt",
              ROOT / "profiles/terranigma-eu/profile.json", branding / "banner.png",
              branding / "logo-512.png", branding / "README-branding.md",
              ROOT / "LICENSES/CC-BY-SA-4.0.txt", ROOT / "LICENSES/GPL-3.0-only.txt"]

@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=snes2DHD
+Comment=Play SNES games in Stock 2D or HD-2D
+Exec=snes2dhd
+Icon=io.github.nissifield.snes2DHD
+Terminal=false
+Categories=Game;Emulator;
+Keywords=SNES;Terranigma;Chrono Trigger;HD-2D;

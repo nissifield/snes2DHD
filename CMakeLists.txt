@@ -105,6 +105,11 @@ find_package(SDL3 REQUIRED CONFIG COMPONENTS SDL3)
 add_executable(snes2dhd src/frontend/main.cpp src/frontend/hd_preview.cpp)
 target_link_libraries(snes2dhd PRIVATE snes2dhd_core snes2dhd_renderer SDL3::SDL3)
 
+add_library(launcher_pad SHARED src/frontend/launcher_pad.cpp)
+target_include_directories(launcher_pad PRIVATE ${CMAKE_SOURCE_DIR}/src)
+target_link_libraries(launcher_pad PRIVATE SDL3::SDL3)
+add_dependencies(snes2dhd launcher_pad)
+
 add_executable(snes2dhd-gpu-snap src/tools/gpu_snap.cpp src/frontend/hd_preview.cpp)
 target_link_libraries(snes2dhd-gpu-snap PRIVATE snes2dhd_core snes2dhd_renderer SDL3::SDL3)
 

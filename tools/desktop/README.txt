@@ -1,8 +1,32 @@
-snes2DHD  /  Desktop Preview 4  /  Adaptive resolution controls
+snes2DHD  /  Desktop Preview 4  /  Big Picture and controller update (r3)
 Chrono Trigger US and Terranigma PAL/EU
 Linux x86-64  ·  Fedora 45  ·  SDL3 + Vulkan
 
-WHAT CHANGED
+BIG PICTURE AND GAMEPADS
+
+Run python3 launcher.py --big-picture to start the fullscreen library.
+Steam shortcuts with SteamGameId or SteamAppId use this layout automatically.
+Use --windowed to override it, or F11 in the launcher to toggle fullscreen.
+Windowed desktop mode includes Open ROM… and remembers up to six recent
+files. Both modes list .sfc and .smc games in ~/Games/snes2DHD and show
+recent games from other folders. Keep liblauncher_pad.so beside the player.
+
+Use Steam Input's Gamepad layout when launching through Steam. The built-in
+pad and external SDL gamepads share player one and can reconnect during play.
+Use the D-pad or left stick to move. Hold up/down to scroll, or press the
+bumpers to skip six games. Press Start to play or resume the highlighted game.
+Choose Start game for a fresh boot. L3 opens the pause menu. R3 switches views.
+
+Face buttons by position:
+  Bottom   Select     Right   Back      Top   Games     Left   Settings
+  Xbox     A / B / Y / X       DualSense   Cross / Circle / Triangle / Square
+  Switch   B / A / X / Y       Steam Input can change the reported layout.
+
+Press left/right in Settings to change values. From the main controls,
+Back highlights Exit. Select it to return to Steam. If no pad is detected,
+check the shortcut's Steam Input layout and the controller connection.
+
+ADAPTIVE RESOLUTION
 
 You can now turn adaptive HD-2D resolution on or off in the launcher
 or pause menu. Both games share the setting. Leave it on to let the
