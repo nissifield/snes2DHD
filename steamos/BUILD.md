@@ -17,7 +17,7 @@ cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release \
 cmake --build build -j3 --target snes2dhd
 c++ -std=c++20 -Isrc steamos/test-gamepads.cpp -lSDL3 -o build/test-gamepads
 build/test-gamepads
-python3 -B tools/desktop/bundle.py build/snes2dhd dist/snes2DHD-Preview4-Linux-r3-x86_64.tar.gz
+python3 -B tools/desktop/bundle.py build/snes2dhd dist/snes2DHD-Preview4-Linux-r4-x86_64.tar.gz
 steamos/package.sh build/snes2dhd dist
 ```
 
@@ -40,7 +40,7 @@ the test window focused and the desktop dependencies installed. The test
 uses two SDL virtual controllers and a generated test cartridge.
 
 ```sh
-tar -xf dist/snes2DHD-Preview4-Linux-r3-x86_64.tar.gz -C build
+tar -xf dist/snes2DHD-Preview4-Linux-r4-x86_64.tar.gz -C build
 cc -shared -fPIC steamos/virtual-pad.c -lSDL3 -o build/virtual-pad.so
 python3 tests/frontend/make_m2_demo_rom.py build/m2-demo.sfc build/m2-demo.json
 SDL_AUDIO_DRIVER=dummy python3 -B steamos/test-launcher.py build/snes2dhd ./build/virtual-pad.so build/m2-demo.sfc

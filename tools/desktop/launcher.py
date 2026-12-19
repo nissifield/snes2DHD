@@ -7,6 +7,9 @@ import json
 import os
 from pathlib import Path
 
+# Steam shortcuts may omit the flag SDL needs to see the virtual Xbox pad.
+os.environ.setdefault("SDL_GAMECONTROLLER_ALLOW_STEAM_VIRTUAL_GAMEPAD", "1")
+
 import gi
 gi.require_version("Gtk", "4.0")
 gi.require_version("Gdk", "4.0")
@@ -223,6 +226,9 @@ class Launcher(Gtk.Application):
         help_page.add_css_class("panel")
         self.stack.add_named(help_page, "help")
         help_page.append(label("Controls", "name"))
+        self.input_device = label("", "detail")
+        self.input_device.set_ellipsize(Pango.EllipsizeMode.END)
+        help_page.append(self.input_device)
         for title, value in (("Move", "D-pad / stick · Arrows"), ("Menu", "L3 · Esc"),
                              ("Change view", "R3 · F2"), ("B / A", "Bottom / right · Z / X"),
                              ("Y / X", "Left / top · A / S"), ("L / R", "Bumpers · Q / W"),
@@ -250,6 +256,7 @@ class Launcher(Gtk.Application):
         self.pad = ctypes.CDLL(str(ROOT / "liblauncher_pad.so"))
         self.pad.pad_poll.restype = ctypes.c_char_p
         self.pad.pad_layout.restype = ctypes.c_char_p
+        self.pad.pad_name.restype = ctypes.c_char_p
         self.layout = b"position"
         self.pad.pad_stop.restype = None
         self.path = self.profile = None
@@ -273,6 +280,7 @@ class Launcher(Gtk.Application):
         self.repeat = 0
         if not self.listening:
             self.pad_status.set_text("Gamepad unavailable")
+            self.input_device.set_text("Controller input could not start.")
 
     def stop_input(self):
         if self.listening:
@@ -288,6 +296,7 @@ class Launcher(Gtk.Application):
         while self.listening and (command := self.pad.pad_poll()):
             if active:
                 self.layout = self.pad.pad_layout()
+                self.show_device(command.decode())
                 self.navigate(command.decode())
                 self.repeat = now + 360000 if command in (b"up", b"down") else 0
         if not self.listening:
@@ -302,10 +311,18 @@ class Launcher(Gtk.Application):
         count = self.pad.pad_count()
         if self.pad_count != count:
             self.pad_count = count
+            self.show_device()
             self.layout = self.pad.pad_layout()
             self.pad_status.set_text("1 gamepad" if count == 1 else f"{count} gamepads" if count else "No gamepad")
             self.update_hint()
         return True
+
+    def show_device(self, action=None):
+        name = self.pad.pad_name()
+        text = name.decode(errors="replace") if name else "No controller detected"
+        if action:
+            text = f"{action.capitalize()}  ·  {text}"
+        self.input_device.set_text(text)
 
     def update_hint(self):
         ok, back, games, settings = {
@@ -314,7 +331,8 @@ class Launcher(Gtk.Application):
             b"ps": ("Cross", "Circle", "Triangle", "Square"),
         }.get(self.layout, ("Bottom", "Right face", "Top", "Left face"))
         if self.pad_count <= 0:
-            hint = "Arrows   Move     Enter   Select     Esc   Back     F11   Fullscreen"
+            hint = ("In Steam, choose the Gamepad layout for snes2DHD." if self.big else
+                    "Arrows   Move     Enter   Select     Esc   Back     F11   Fullscreen")
         elif self.stack.get_visible_child_name() == "settings":
             hint = f"Up / down   Move     Left / right   Change     {back}   Back"
         elif self.stack.get_visible_child_name() == "help":

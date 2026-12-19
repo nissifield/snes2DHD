@@ -1,10 +1,10 @@
 snes2DHD · Desktop Preview 4 for SteamOS x86-64
-Big Picture and controller update (r3) · 19 December 2026
+Big Picture and Steam Input fix (r4) · 19 December 2026
 
 In Desktop Mode, save the .flatpak file to Downloads. Open Konsole and run
 
     cd ~/Downloads
-    flatpak install --user --or-update ./snes2DHD-Preview4-SteamOS-r3-x86_64.flatpak
+    flatpak install --user --or-update ./snes2DHD-Preview4-SteamOS-r4-x86_64.flatpak
     flatpak run io.github.nissifield.snes2DHD
 
 Allow the GNOME 50 runtime download from Flathub if prompted. The app runs
@@ -73,3 +73,12 @@ Based on https://github.com/nissifield/snes2DHD/tree/desktop-preview-4
 Commit 4b2f97860a29195df5ae49f463488919e8ccb091
 Changes cover the launcher, fullscreen default, controller support and
 Flatpak packaging. See LICENSE, NOTICE and the bundled licence files.
+
+STEAM INPUT ON LEGION GO S
+
+Launch the installed build from its Steam shortcut in Gaming Mode. Select
+the Gamepad template for this shortcut. Open Controls and press the D-pad.
+The last direction and controller name should appear. Steam Input may
+show the built-in controls as an Xbox or virtual pad. If you see No gamepad,
+check the template and reopen the shortcut. Desktop controls can act as
+a mouse or keyboard when launched outside Steam.

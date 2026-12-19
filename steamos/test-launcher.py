@@ -91,6 +91,9 @@ press(1)
 press(14)
 press(0)
 assert app.stack.get_visible_child_name() == 'help'
+press(12)
+assert app.input_device.get_text().startswith("Down  ·  ")
+assert app.pad.pad_name().decode() in app.input_device.get_text()
 press(1)
 print('Settings and help OK')
 original = m.game_args

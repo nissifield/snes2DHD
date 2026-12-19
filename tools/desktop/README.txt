@@ -1,4 +1,4 @@
-snes2DHD  /  Desktop Preview 4  /  Big Picture and controller update (r3)
+snes2DHD  /  Desktop Preview 4  /  Big Picture and Steam Input fix (r4)
 Chrono Trigger US and Terranigma PAL/EU
 Linux x86-64  ·  Fedora 45  ·  SDL3 + Vulkan
 
@@ -98,3 +98,12 @@ https://github.com/nissifield/snes2DHD/issues/new/choose
 For visual issues, include the scene, your GPU, whether F2 helps and the
 first eight characters of the ROM's SHA-256. Keep ROMs and saves private.
 See NOTICE for credits and licences.
+
+STEAM INPUT ON LEGION GO S
+
+Launch the installed build from its Steam shortcut in Gaming Mode. Select
+the Gamepad template for this shortcut. Open Controls and press the D-pad.
+The last direction and controller name should appear. Steam Input may
+show the built-in controls as an Xbox or virtual pad. If you see No gamepad,
+check the template and reopen the shortcut. Desktop controls can act as
+a mouse or keyboard when launched outside Steam.

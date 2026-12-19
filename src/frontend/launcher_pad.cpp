@@ -4,10 +4,19 @@
 static snes2dhd::detail::Gamepads pads;
 static SDL_JoystickID active_pad;
 
-extern "C" const char* pad_layout() {
+static SDL_Gamepad* current_pad() {
   auto* pad = active_pad ? SDL_GetGamepadFromID(active_pad) : nullptr;
   if(!pad && !pads.devices.empty()) pad = pads.devices.front().pad;
-  if(pad) {
+  return pad;
+}
+
+extern "C" const char* pad_name() {
+  auto* pad = current_pad();
+  return pad ? SDL_GetGamepadName(pad) : nullptr;
+}
+
+extern "C" const char* pad_layout() {
+  if(auto* pad = current_pad()) {
     switch(SDL_GetGamepadButtonLabel(pad, SDL_GAMEPAD_BUTTON_SOUTH)) {
       case SDL_GAMEPAD_BUTTON_LABEL_A: return "xbox";
       case SDL_GAMEPAD_BUTTON_LABEL_B: return "nintendo";

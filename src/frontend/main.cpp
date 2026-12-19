@@ -196,6 +196,8 @@ auto main(int argc, char** argv) -> int {
     }
   }
 
+  // Direct Linux launches may also receive Steam Input without a Steam app ID.
+  SDL_setenv_unsafe("SDL_GAMECONTROLLER_ALLOW_STEAM_VIRTUAL_GAMEPAD", "1", 0);
   SDL_SetAppMetadata("snes2DHD", nullptr, "io.github.nissifield.snes2DHD");
   if(!SDL_Init(SDL_INIT_VIDEO | SDL_INIT_GAMEPAD)) {
     sdl_error("SDL_Init");

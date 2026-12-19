@@ -22,6 +22,7 @@ ln -s ../lib/snes2dhd/launcher.py "$files/bin/snes2dhd"
 install -Dm644 "$dir/logo-512.png" "$files/share/icons/hicolor/512x512/apps/$id.png"
 install -Dm644 steamos/snes2dhd.desktop "$files/share/applications/$id.desktop"
 flatpak build-finish "$app" --command=snes2dhd --share=ipc --socket=wayland --socket=x11 \
+    --env=SDL_GAMECONTROLLER_ALLOW_STEAM_VIRTUAL_GAMEPAD=1 \
     --socket=pulseaudio --device=dri --device=input --filesystem=/run/udev:ro \
     --filesystem='~/Games/snes2DHD:create'
 flatpak build --runtime --readonly "$app" sh -ec '
@@ -31,4 +32,4 @@ flatpak build --runtime --readonly "$app" sh -ec '
 flatpak build --runtime --readonly "$app" python3 -I - < steamos/test-library.py
 flatpak build-export "$work/repo" "$app" stable
 flatpak build-bundle --runtime-repo=https://dl.flathub.org/repo/flathub.flatpakrepo \
-    "$work/repo" "$out/snes2DHD-Preview4-SteamOS-r3-x86_64.flatpak" "$id" stable
+    "$work/repo" "$out/snes2DHD-Preview4-SteamOS-r4-x86_64.flatpak" "$id" stable
