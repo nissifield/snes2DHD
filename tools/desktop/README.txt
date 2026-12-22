@@ -1,4 +1,4 @@
-snes2DHD  /  Desktop Preview 4  /  Big Picture and Steam Input fix (r4)
+snes2DHD  /  Desktop Preview 4  /  Handheld menu and Terranigma inventory (r5)
 Chrono Trigger US and Terranigma PAL/EU
 Linux x86-64  ·  Fedora 45  ·  SDL3 + Vulkan
 
@@ -15,7 +15,10 @@ Use Steam Input's Gamepad layout when launching through Steam. The built-in
 pad and external SDL gamepads share player one and can reconnect during play.
 Use the D-pad or left stick to move. Hold up/down to scroll, or press the
 bumpers to skip six games. Press Start to play or resume the highlighted game.
-Choose Start game for a fresh boot. L3 opens the pause menu. R3 switches views.
+Choose Start game for a fresh boot. Squeeze both triggers together (LT + RT,
+L2 + R2 or ZL + ZR) or click L3 to pause. Release both triggers before
+squeezing again to resume. Try the shortcut in Controls to see the Menu
+readout. R3 switches views.
 
 Face buttons by position:
   Bottom   Select     Right   Back      Top   Games     Left   Settings
@@ -65,7 +68,7 @@ or outside the Elder's house in Crysta. Both views share the same game.
     F2              Switch between HD-2D and Stock 2D
     F3              Cycle HD-2D anisotropy (Off, 2x, 4x, 8x)
     F11             Toggle fullscreen
-    Esc / Guide     Open the pause menu
+    Esc             Open the pause menu
     F5 / F9         Replace the quick save / load it
 
 Adaptive HD-2D resolution defaults to On. Use the launcher switch or
@@ -99,7 +102,14 @@ For visual issues, include the scene, your GPU, whether F2 helps and the
 first eight characters of the ROM's SHA-256. Keep ROMs and saves private.
 See NOTICE for credits and licences.
 
-STEAM INPUT ON LEGION GO S
+TERRANIGMA INVENTORY
+
+Use SNES Select (View on a standard Steam Input layout) to enter the
+box once unlocked. The center, weapon, armor and item rooms automatically
+use Stock 2D so equipment and the cursor stay aligned. Your HD-2D setting
+is preserved. HD-2D resumes on supported gameplay screens when you leave.
+
+STEAM INPUT ON STEAM DECK AND LEGION GO S
 
 Launch the installed build from its Steam shortcut in Gaming Mode. Select
 the Gamepad template for this shortcut. Open Controls and press the D-pad.

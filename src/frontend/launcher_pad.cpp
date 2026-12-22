@@ -70,6 +70,7 @@ extern "C" const char* pad_poll() {
       case SDL_GAMEPAD_BUTTON_EAST: return "back";
       case SDL_GAMEPAD_BUTTON_NORTH: return "games";
       case SDL_GAMEPAD_BUTTON_START: return "start";
+      case SDL_GAMEPAD_BUTTON_LEFT_STICK: return "menu";
       default: break;
     }
   }

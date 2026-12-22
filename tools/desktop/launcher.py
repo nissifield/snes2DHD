@@ -229,7 +229,7 @@ class Launcher(Gtk.Application):
         self.input_device = label("", "detail")
         self.input_device.set_ellipsize(Pango.EllipsizeMode.END)
         help_page.append(self.input_device)
-        for title, value in (("Move", "D-pad / stick · Arrows"), ("Menu", "L3 · Esc"),
+        for title, value in (("Move", "D-pad / stick · Arrows"), ("Pause menu", "Both triggers · L3 · Esc"),
                              ("Change view", "R3 · F2"), ("B / A", "Bottom / right · Z / X"),
                              ("Y / X", "Left / top · A / S"), ("L / R", "Bumpers · Q / W"),
                              ("Start / Select", "Menu / View · Enter / Shift"),
@@ -297,7 +297,8 @@ class Launcher(Gtk.Application):
             if active:
                 self.layout = self.pad.pad_layout()
                 self.show_device(command.decode())
-                self.navigate(command.decode())
+                if command != b"menu":
+                    self.navigate(command.decode())
                 self.repeat = now + 360000 if command in (b"up", b"down") else 0
         if not self.listening:
             return True
@@ -597,8 +598,12 @@ class Launcher(Gtk.Application):
         self.start.remove_css_class("primary")
         self.primary().add_css_class("primary")
         if valid:
-            self.status.set_text("Resume loads your latest quick save." if saved else
-                                 "L3 opens the pause menu. R3 switches views." if self.profile else "L3 or Esc opens the pause menu.")
+            hint = "Squeeze both triggers or click L3 to pause."
+            if saved:
+                hint += " Resume loads your quick save."
+            elif self.profile:
+                hint += " R3 switches views."
+            self.status.set_text(hint)
             if not browsing:
                 self.remember()
         if not browsing:

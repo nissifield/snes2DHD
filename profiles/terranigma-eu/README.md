@@ -24,6 +24,8 @@ Stock and HD-2D share a 4:3 display area. The PAL presentation removes the emula
   - `biome_interior_house`: 121 verified 4bpp BG tile SHA-256 hashes extrude Elder's Hall / Crysta house wooden walls, pillar bases, cornice crowns, cutaway outer walls, doors, dining tables, kitchen hearth/crates/cupboards, and stools into real Z-buffered 3D geometry.
   - `biome_underworld_village`: 104 verified 4bpp BG tile SHA-256 hashes extrude Crysta's thatch cottage roofs/gables, wooden walls/doors/windows, golden autumn trees, and wooden river bridges into real 3D geometry while subscreen rainbow Underworld clouds float above the village on `BG1`.
 - **Whole-Game Coverage (`world_gameplay_default` + Stock 2D System Exclusions):**
+  - Pressing Select opens the inventory while retaining the current map ID. The profile uses Stock 2D when `$7E048B & 0x04 = 0x04` and `$7E049A`, `$7E06BE` and `$7E06BF` are all `1`. Masking the inventory bit allows the Tower flag (`0x80`) to remain set. This preserves the original layer order for weapon, armor and item icons. HD-2D resumes on exit.
+  - The first visit to the box uses separate maps for the center (`0x0041`), weapons (`0x0042`), armor (`0x0043`) and items (`0x0044`). These also use Stock 2D.
   - System screens (`0x0000` boot, `0x0001` Enix intro/title, `0x0004` File Select, `0x0006`–`0x0009` system menus) are explicitly excluded to Stock 2D via 16-bit WRAM selectors (`$7E047E` + `$7E047F = 0`).
   - Overworlds (`0x0002` Surface, `0x0003` Underworld, `0x0005` Airship) use `biome_mode7_overworld` (`mode7_hdma_override: false` so Terranigma's curved HDMA planet horizon stays glitch-free).
   - Remaining Crysta interiors (`0x000E`, `0x0013`, `0x0014`, `0x001B`, `0x001D`, `0x001F`) map to `biome_interior_house`.

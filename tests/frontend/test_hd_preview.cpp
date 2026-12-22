@@ -7,6 +7,7 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdio>
+#include <filesystem>
 #include <limits>
 
 namespace {
@@ -733,6 +734,47 @@ int check_background_animation() {
   return 0;
 }
 
+int check_terranigma_inventory() {
+  using namespace snes2dhd;
+  const auto path = std::filesystem::path(__FILE__).parent_path().parent_path().parent_path()
+      / "profiles/terranigma-eu/profile.json";
+  const auto loaded = profile::load_profile_file(path.string());
+  if(!loaded.profile) return fail("failed to load Terranigma profile");
+
+  HdFrame frame;
+  frame.valid = true;
+  frame.width = frame.height = 8;
+  frame.backdrop.resize(64, 0xff000000u);
+  frame.backgrounds[0].resize(64, 0xff123456u);
+  frame.priorities[0] = 1;
+  FrameState state;
+  state.width = state.height = 8;
+  state.reg_writes = {{0, 0x05, 1}, {0, 0x2c, 7}};
+  auto uses_stock = [&](std::uint16_t map, bool inventory, std::uint8_t flags = 0) {
+    state.mem_writes = {
+        {0, MemorySpace::Wram, 0x047e, static_cast<std::uint8_t>(map)},
+        {0, MemorySpace::Wram, 0x047f, static_cast<std::uint8_t>(map >> 8)},
+        {0, MemorySpace::Wram, 0x06c4, 0x40},
+        {0, MemorySpace::Wram, 0x048b, static_cast<std::uint8_t>(flags | (inventory ? 4 : 0))},
+        {0, MemorySpace::Wram, 0x049a, inventory},
+        {0, MemorySpace::Wram, 0x06be, inventory},
+        {0, MemorySpace::Wram, 0x06bf, inventory},
+    };
+    const auto scene = scene::build_scene(state, loaded.profile);
+    return detail::make_hd_preview(frame, scene, detail::DisplayAspect).draws.empty();
+  };
+  for(const auto map : {0x000a, 0x000c, 0x0021, 0x0142}) {
+    if(!uses_stock(map, true) || uses_stock(map, false))
+      return fail("Terranigma Select inventory must override the current map and restore HD on exit");
+  }
+  if(!uses_stock(0x0101, true, 0x80) || uses_stock(0x0101, false, 0x80))
+    return fail("Terranigma tower map flag must not interfere with inventory detection");
+  for(const auto map : {0x0041, 0x0042, 0x0043, 0x0044}) {
+    if(!uses_stock(map, false)) return fail("Terranigma box tutorial must preserve stock inventory layers");
+  }
+  return 0;
+}
+
 int check_chrono_layers() {
   using namespace snes2dhd;
   HdFrame frame;
@@ -816,6 +858,7 @@ int main() {
   if(check_window_light()) return 1;
   if(check_background_animation()) return 1;
   if(check_chrono_layers()) return 1;
+  if(check_terranigma_inventory()) return 1;
   constexpr unsigned size = 32;
   FrameState state;
   state.width = state.height = size;

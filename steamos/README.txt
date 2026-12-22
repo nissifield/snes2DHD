@@ -1,10 +1,10 @@
 snes2DHD · Desktop Preview 4 for SteamOS x86-64
-Big Picture and Steam Input fix (r4) · 19 December 2026
+Handheld menu and Terranigma inventory (r5) · 23 December 2026
 
 In Desktop Mode, save the .flatpak file to Downloads. Open Konsole and run
 
     cd ~/Downloads
-    flatpak install --user --or-update ./snes2DHD-Preview4-SteamOS-r4-x86_64.flatpak
+    flatpak install --user --or-update ./snes2DHD-Preview4-SteamOS-r5-x86_64.flatpak
     flatpak run io.github.nissifield.snes2DHD
 
 Allow the GNOME 50 runtime download from Flathub if prompted. The app runs
@@ -50,9 +50,19 @@ to change an option. Back returns to the main controls, then highlights
 Exit. Press Select to quit. Prompts follow the layout reported by SDL.
 
 In gameplay, bottom/right/left/top map to SNES B/A/Y/X. Bumpers are L/R.
-Menu/View, Options/Create or +/− are Start/Select. Click the left stick
-(L3) for the pause menu and right stick (R3) to switch views with a
-supported profile. Choose Close game and confirm to return to the launcher.
+Menu/View, Options/Create or +/− are SNES Start/Select.
+
+OPEN THE SNES2DHD MENU DURING PLAY
+
+Squeeze both triggers together on the handheld or on one controller.
+Look for L2 + R2, LT + RT, or ZL + ZR depending on the controller.
+Release both before squeezing again to resume. Clicking the left stick
+(L3) also works. In the launcher's Controls screen, either shortcut should
+show Menu next to the controller name. Use the Gamepad template in Steam
+Input so both triggers reach the game.
+
+Click the right stick (R3) to switch views with a supported profile.
+Choose Close game and confirm to return to the launcher.
 Keyboard alternatives are Esc for pause, Enter to select and F2 for views.
 
 If you see no gamepad, check Steam Input for this shortcut and use
@@ -71,10 +81,17 @@ Your Games/snes2DHD folder stays in place.
 
 Based on https://github.com/nissifield/snes2DHD/tree/desktop-preview-4
 Commit 4b2f97860a29195df5ae49f463488919e8ccb091
-Changes cover the launcher, fullscreen default, controller support and
-Flatpak packaging. See LICENSE, NOTICE and the bundled licence files.
+Changes cover the launcher, fullscreen default, controllers, Terranigma
+inventory and Flatpak packaging. See LICENSE, NOTICE and the bundled licence files.
 
-STEAM INPUT ON LEGION GO S
+TERRANIGMA INVENTORY
+
+Use SNES Select (View on a standard Steam Input layout) to enter the
+box once unlocked. The center, weapon, armor and item rooms automatically
+use Stock 2D so equipment and the cursor stay aligned. Your HD-2D setting
+is preserved. HD-2D resumes on supported gameplay screens when you leave.
+
+STEAM INPUT ON STEAM DECK AND LEGION GO S
 
 Launch the installed build from its Steam shortcut in Gaming Mode. Select
 the Gamepad template for this shortcut. Open Controls and press the D-pad.

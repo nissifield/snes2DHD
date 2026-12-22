@@ -1815,6 +1815,85 @@
       ]
     },
     {
+      "id": "inventory",
+      "preset": "system_stock_2d",
+      "wram_match": [
+        {
+          "addr": 1163,
+          "value": 4,
+          "mask": 4
+        },
+        {
+          "addr": 1178,
+          "value": 1
+        },
+        {
+          "addr": 1726,
+          "value": 1
+        },
+        {
+          "addr": 1727,
+          "value": 1
+        }
+      ]
+    },
+    {
+      "id": "box_center",
+      "preset": "system_stock_2d",
+      "wram_match": [
+        {
+          "addr": 1150,
+          "value": 65
+        },
+        {
+          "addr": 1151,
+          "value": 0
+        }
+      ]
+    },
+    {
+      "id": "box_weapons",
+      "preset": "system_stock_2d",
+      "wram_match": [
+        {
+          "addr": 1150,
+          "value": 66
+        },
+        {
+          "addr": 1151,
+          "value": 0
+        }
+      ]
+    },
+    {
+      "id": "box_armor",
+      "preset": "system_stock_2d",
+      "wram_match": [
+        {
+          "addr": 1150,
+          "value": 67
+        },
+        {
+          "addr": 1151,
+          "value": 0
+        }
+      ]
+    },
+    {
+      "id": "box_items",
+      "preset": "system_stock_2d",
+      "wram_match": [
+        {
+          "addr": 1150,
+          "value": 68
+        },
+        {
+          "addr": 1151,
+          "value": 0
+        }
+      ]
+    },
+    {
       "id": "system_boot_blank",
       "preset": "system_stock_2d",
       "wram_match": [

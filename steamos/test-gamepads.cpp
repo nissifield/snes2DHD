@@ -17,6 +17,11 @@ static std::vector<SDL_GamepadButton> pump() {
   return actions;
 }
 
+static auto trigger(SDL_Joystick* pad, SDL_GamepadAxis axis, Sint16 value) {
+  assert(SDL_SetJoystickVirtualAxis(pad, axis, value));
+  return pump();
+}
+
 int main() {
   assert(SDL_Init(SDL_INIT_GAMEPAD));
   SDL_VirtualJoystickDesc desc;
@@ -32,12 +37,45 @@ int main() {
   assert(first && SDL_SetJoystickVirtualButton(first, SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER, true));
   pump();
   assert(pads.buttons(true) == ButtonR);
+  const auto menu = std::vector{SDL_GAMEPAD_BUTTON_LEFT_STICK};
+  assert(SDL_SetJoystickVirtualButton(first, SDL_GAMEPAD_BUTTON_LEFT_STICK, true));
+  assert(pump() == menu);
+  assert(SDL_SetJoystickVirtualButton(first, SDL_GAMEPAD_BUTTON_LEFT_STICK, false));
+  assert(pump().empty());
+  constexpr auto left = SDL_GAMEPAD_AXIS_LEFT_TRIGGER, right = SDL_GAMEPAD_AXIS_RIGHT_TRIGGER;
+  constexpr auto up = SDL_JOYSTICK_AXIS_MIN, down = SDL_JOYSTICK_AXIS_MAX;
+  assert(trigger(first, left, down).empty());
   for(int cycle = 0; cycle < 2; ++cycle) {
     desc.name = "External";
     auto external = SDL_AttachVirtualJoystick(&desc);
     pump();
     auto* pad = SDL_OpenJoystick(external);
     assert(pad && pads.devices.size() == 2);
+    // Mirrored inputs must not close the menu or confirm a destructive action twice.
+    for(auto button : {SDL_GAMEPAD_BUTTON_LEFT_STICK, SDL_GAMEPAD_BUTTON_SOUTH}) {
+      assert(SDL_SetJoystickVirtualButton(first, button, true));
+      assert(SDL_SetJoystickVirtualButton(pad, button, true));
+      assert(pump() == std::vector{button});
+      assert(SDL_SetJoystickVirtualButton(first, button, false));
+      assert(SDL_SetJoystickVirtualButton(pad, button, false));
+      assert(pump().empty());
+    }
+    // A trigger on each pad never counts as a pair.
+    assert(trigger(pad, right, down).empty());
+    assert(trigger(pad, left, down) == menu);
+    assert(trigger(first, right, down).empty());
+    assert(trigger(first, right, up).empty());
+    assert(trigger(first, left, up).empty());
+    assert(trigger(first, left, down).empty());
+    assert(trigger(pad, left, -4000).empty());
+    assert(trigger(pad, left, down).empty());
+    assert(trigger(pad, right, up).empty());
+    assert(trigger(pad, right, down).empty());
+    assert(trigger(pad, right, up).empty());
+    assert(trigger(pad, left, up).empty());
+    assert(trigger(pad, left, down).empty());
+    assert(trigger(pad, right, down) == menu);
+    assert(pads.buttons(true) == ButtonR);
     assert(SDL_SetJoystickVirtualButton(pad, SDL_GAMEPAD_BUTTON_EAST, true));
     assert(SDL_SetJoystickVirtualAxis(pad, SDL_GAMEPAD_AXIS_LEFTY, -22000));
     auto actions = pump();
@@ -52,16 +90,22 @@ int main() {
     assert(pump().empty());
     assert(SDL_SetJoystickVirtualAxis(pad, SDL_GAMEPAD_AXIS_LEFTY, 25000));
     assert(pump() == std::vector{SDL_GAMEPAD_BUTTON_DPAD_DOWN});
+    assert(SDL_SetJoystickVirtualAxis(first, SDL_GAMEPAD_AXIS_LEFTY, 22000));
+    assert(pump().empty());
+    assert(SDL_SetJoystickVirtualAxis(first, SDL_GAMEPAD_AXIS_LEFTY, 0));
+    assert(pump().empty());
     SDL_CloseJoystick(pad);
     assert(SDL_DetachVirtualJoystick(external));
     pump();
     assert(pads.devices.size() == 1 && pads.buttons(true) == ButtonR);
   }
+  assert(trigger(first, right, down) == menu);
+  assert(pads.buttons(true) == ButtonR);
   SDL_CloseJoystick(first);
   assert(SDL_DetachVirtualJoystick(builtin));
   pump();
   assert(pads.devices.empty() && !pads.buttons(true));
   pads.close();
   SDL_Quit();
-  puts("Two pads, focus loss, stick thresholds, disconnect and reconnect OK");
+  puts("L3, trigger menu, two pads, focus loss, stick thresholds, disconnect and reconnect OK");
 }
