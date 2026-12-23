@@ -32,4 +32,4 @@ flatpak build --runtime --readonly "$app" sh -ec '
 flatpak build --runtime --readonly "$app" python3 -I - < steamos/test-library.py
 flatpak build-export "$work/repo" "$app" stable
 flatpak build-bundle --runtime-repo=https://dl.flathub.org/repo/flathub.flatpakrepo \
-    "$work/repo" "$out/snes2DHD-Preview4-SteamOS-r5-x86_64.flatpak" "$id" stable
+    "$work/repo" "$out/snes2DHD-Preview4-SteamOS-r6-x86_64.flatpak" "$id" stable

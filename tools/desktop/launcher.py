@@ -229,7 +229,8 @@ class Launcher(Gtk.Application):
         self.input_device = label("", "detail")
         self.input_device.set_ellipsize(Pango.EllipsizeMode.END)
         help_page.append(self.input_device)
-        for title, value in (("Move", "D-pad / stick · Arrows"), ("Pause menu", "Both triggers · L3 · Esc"),
+        for title, value in (("Move", "D-pad / stick · Arrows"), ("Pause menu", "Hold View + Menu · Esc"),
+                             ("Also pause", "Both triggers · L3 · Tap top left"),
                              ("Change view", "R3 · F2"), ("B / A", "Bottom / right · Z / X"),
                              ("Y / X", "Left / top · A / S"), ("L / R", "Bumpers · Q / W"),
                              ("Start / Select", "Menu / View · Enter / Shift"),
@@ -252,6 +253,7 @@ class Launcher(Gtk.Application):
         footer.append(self.hint)
         self.pad_status = label("", "caption")
         footer.append(self.pad_status)
+        footer.append(label("r6", "caption"))
         root.append(footer)
         self.pad = ctypes.CDLL(str(ROOT / "liblauncher_pad.so"))
         self.pad.pad_poll.restype = ctypes.c_char_p
@@ -598,7 +600,7 @@ class Launcher(Gtk.Application):
         self.start.remove_css_class("primary")
         self.primary().add_css_class("primary")
         if valid:
-            hint = "Squeeze both triggers or click L3 to pause."
+            hint = "Pause game · Hold View + Menu for 1 s or tap the top left."
             if saved:
                 hint += " Resume loads your quick save."
             elif self.profile:

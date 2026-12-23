@@ -1,10 +1,10 @@
 snes2DHD · Desktop Preview 4 for SteamOS x86-64
-Handheld menu and Terranigma inventory (r5) · 23 December 2026
+Handheld pause controls (r6) · 23 December 2026
 
 In Desktop Mode, save the .flatpak file to Downloads. Open Konsole and run
 
     cd ~/Downloads
-    flatpak install --user --or-update ./snes2DHD-Preview4-SteamOS-r5-x86_64.flatpak
+    flatpak install --user --or-update ./snes2DHD-Preview4-SteamOS-r6-x86_64.flatpak
     flatpak run io.github.nissifield.snes2DHD
 
 Allow the GNOME 50 runtime download from Flathub if prompted. The app runs
@@ -54,12 +54,17 @@ Menu/View, Options/Create or +/− are SNES Start/Select.
 
 OPEN THE SNES2DHD MENU DURING PLAY
 
-Squeeze both triggers together on the handheld or on one controller.
-Look for L2 + R2, LT + RT, or ZL + ZR depending on the controller.
-Release both before squeezing again to resume. Clicking the left stick
-(L3) also works. In the launcher's Controls screen, either shortcut should
-show Menu next to the controller name. Use the Gamepad template in Steam
-Input so both triggers reach the game.
+Look for r6 in the launcher footer. With a game running, hold View + Menu
+(SNES Select + Start) together for one second on the same pad. Release
+both before using the shortcut again. These buttons work individually
+as before. The emulator reserves the simultaneous press for its menu.
+
+You can also tap or click the top left corner of the screen during play.
+Tap a menu row or use the D-pad and bottom face button. Choose Resume
+to continue. L3, both triggers together and Esc still work.
+
+To test a shortcut before playing, open Controls and try it there.
+For controller shortcuts, look for Menu next to the controller name.
 
 Click the right stick (R3) to switch views with a supported profile.
 Choose Close game and confirm to return to the launcher.

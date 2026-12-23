@@ -74,5 +74,9 @@ extern "C" const char* pad_poll() {
       default: break;
     }
   }
+  if(const auto id = pads.poll_menu(true, SDL_GetTicks())) {
+    active_pad = id;
+    return "menu";
+  }
   return nullptr;
 }

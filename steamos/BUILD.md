@@ -17,7 +17,7 @@ cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release \
 cmake --build build -j3 --target snes2dhd
 c++ -std=c++20 -Isrc steamos/test-gamepads.cpp -lSDL3 -o build/test-gamepads
 build/test-gamepads
-python3 -B tools/desktop/bundle.py build/snes2dhd dist/snes2DHD-Preview4-Linux-r5-x86_64.tar.gz
+python3 -B tools/desktop/bundle.py build/snes2dhd dist/snes2DHD-Preview4-Linux-r6-x86_64.tar.gz
 steamos/package.sh build/snes2dhd dist
 ```
 
@@ -29,7 +29,11 @@ It does not install or publish the app.
 
 For a manual test, start with an empty games folder. Start game should
 be disabled. Add an uncompressed game, choose Refresh and select the file.
-Check fullscreen, movement and audio. In Controls, squeeze both triggers
+Check fullscreen, movement and audio. Look for r6 in the footer.
+Hold View + Menu on one controller for a second. Confirm the menu opens
+once, then release both and repeat to resume. Check that View and Menu
+still work individually. Tap the upper left corner and choose Resume.
+In Controls, squeeze both triggers
 and check the Menu readout. During play, hold both triggers to open the
 menu once. Release both and squeeze again to resume. Test L3, save and quit.
 On a supported profile, try R3 during a gameplay scene. Check that the game
@@ -43,7 +47,7 @@ uses two SDL virtual controllers and a generated test cartridge.
 
 ```sh
 mkdir -p build/extracted
-tar -xf dist/snes2DHD-Preview4-Linux-r5-x86_64.tar.gz -C build/extracted
+tar -xf dist/snes2DHD-Preview4-Linux-r6-x86_64.tar.gz -C build/extracted
 cc -shared -fPIC steamos/virtual-pad.c -lSDL3 -o build/virtual-pad.so
 python3 tests/frontend/make_m2_demo_rom.py build/m2-demo.sfc build/m2-demo.json
 SDL_AUDIO_DRIVER=dummy python3 -B steamos/test-launcher.py build/extracted/snes2dhd ./build/virtual-pad.so build/m2-demo.sfc

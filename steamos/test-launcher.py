@@ -64,7 +64,7 @@ for i in range(30):
     shutil.copyfile(sys.argv[3], m.GAMES / f"Demo {i:02}.sfc")
 press(3)
 assert app.window.get_focus() == app.entries[0]
-assert "both triggers" in app.status.get_text()
+assert "View + Menu" in app.status.get_text() and "top left" in app.status.get_text()
 press(7)  # L3 only reports input in the launcher.
 assert app.window.get_focus() == app.entries[0]
 press(10)
@@ -97,6 +97,15 @@ assert app.stack.get_visible_child_name() == 'help'
 press(12)
 assert app.input_device.get_text().startswith("Down  ·  ")
 assert app.pad.pad_name().decode() in app.input_device.get_text()
+for button in (4, 6):
+    assert helper.SDL_SetJoystickVirtualButton(pad, button, 1)
+spin(850)
+assert app.input_device.get_text().startswith("Menu  ·  ")
+assert app.stack.get_visible_child_name() == 'help' and not app.game
+for button in (4, 6):
+    assert helper.SDL_SetJoystickVirtualButton(pad, button, 0)
+press(12)
+assert app.input_device.get_text().startswith("Down  ·  ")
 for value in (32767, -32768):
     for axis in (4, 5):
         assert helper.SDL_SetJoystickVirtualAxis(pad, axis, value)

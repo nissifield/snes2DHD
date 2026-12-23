@@ -363,10 +363,22 @@ auto main(int argc, char** argv) -> int {
   for(;;) {
     SDL_Event event;
     bool quit = false;
-    while(SDL_PollEvent(&event)) {
-      const auto button = gamepads.process(event);
+    const bool was_open = menu.open;
+    // Drain queued taps, then check for navigation visible only in the live pad state.
+    for(bool queued = true; queued;) {
+      queued = SDL_PollEvent(&event);
+      if(!queued) event = {};
+      const auto button = queued ? gamepads.process(event) : gamepads.poll_navigation(was_open && menu.open);
       if(event.type == SDL_EVENT_QUIT) {
         quit = true;
+      } else if(!menu.open && (event.type == SDL_EVENT_FINGER_DOWN ||
+                (event.type == SDL_EVENT_MOUSE_BUTTON_DOWN && event.button.button == SDL_BUTTON_LEFT))) {
+        int w, h;
+        if(!SDL_GetWindowSize(window, &w, &h) || w <= 0 || h <= 0) continue;
+        const bool touch = event.type == SDL_EVENT_FINGER_DOWN;
+        const float x = touch ? event.tfinger.x : event.button.x / w;
+        const float y = touch ? event.tfinger.y : event.button.y / h;
+        if(x >= 0 && y >= 0 && x < 0.12f && y < 0.12f) menu.toggle();
       } else if(menu.open && event.type == SDL_EVENT_MOUSE_MOTION) {
         int w, h;
         if(SDL_GetWindowSize(window, &w, &h))
@@ -450,6 +462,10 @@ auto main(int argc, char** argv) -> int {
     // focused window drives the core, so held inputs cannot survive a focus change.
     const bool* keys = SDL_GetKeyboardState(nullptr);
     const bool focused = SDL_GetKeyboardFocus() == window;
+    if(gamepads.poll_menu(focused, SDL_GetTicks())) {
+      if(menu.open) suppress_menu_buttons = true;
+      menu.input(SDL_SCANCODE_ESCAPE, gpu.has_value());
+    }
     const auto pressed = keys ? std::span<const bool>(keys, SDL_SCANCODE_COUNT)
                               : std::span<const bool>();
     auto buttons = snes2dhd::detail::keyboard_buttons(pressed, focused) |
@@ -560,7 +576,7 @@ auto main(int argc, char** argv) -> int {
     update_title(hd);
 
     if(menu.open) {
-      SDL_WaitEventTimeout(nullptr, 100);
+      SDL_WaitEventTimeout(nullptr, gamepads.devices.empty() ? 100 : 33);
       next_deadline_ns = SDL_GetTicksNS() + interval_ns;
       continue;
     }

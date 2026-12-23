@@ -1,4 +1,4 @@
-snes2DHD  /  Desktop Preview 4  /  Handheld menu and Terranigma inventory (r5)
+snes2DHD  /  Desktop Preview 4  /  Handheld pause controls (r6)
 Chrono Trigger US and Terranigma PAL/EU
 Linux x86-64  ·  Fedora 45  ·  SDL3 + Vulkan
 
@@ -15,10 +15,11 @@ Use Steam Input's Gamepad layout when launching through Steam. The built-in
 pad and external SDL gamepads share player one and can reconnect during play.
 Use the D-pad or left stick to move. Hold up/down to scroll, or press the
 bumpers to skip six games. Press Start to play or resume the highlighted game.
-Choose Start game for a fresh boot. Squeeze both triggers together (LT + RT,
-L2 + R2 or ZL + ZR) or click L3 to pause. Release both triggers before
-squeezing again to resume. Try the shortcut in Controls to see the Menu
-readout. R3 switches views.
+Choose Start game for a fresh boot. Hold View + Menu (Select + Start)
+together on one pad for one second to pause. Release both before repeating.
+The simultaneous press is reserved for the emulator. Alternatively, tap
+or click the top left corner during play, click L3 or squeeze both triggers.
+Try controller shortcuts in Controls to see Menu. R3 switches views.
 
 Face buttons by position:
   Bottom   Select     Right   Back      Top   Games     Left   Settings
