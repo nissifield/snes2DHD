@@ -1,11 +1,10 @@
 snes2DHD · Desktop Preview 4 for SteamOS x86-64
-Handheld pause controls (r6) · 23 December 2026
+Gaming Mode startup and controls (r7) · 23 December 2026
 
 In Desktop Mode, save the .flatpak file to Downloads. Open Konsole and run
 
     cd ~/Downloads
-    flatpak install --user --or-update ./snes2DHD-Preview4-SteamOS-r6-x86_64.flatpak
-    flatpak run io.github.nissifield.snes2DHD
+    flatpak install --user --or-update ./snes2DHD-Preview4-SteamOS-r7-x86_64.flatpak
 
 Allow the GNOME 50 runtime download from Flathub if prompted. The app runs
 natively. Leave Steam's compatibility tool unchecked. This preview is
@@ -22,15 +21,30 @@ HD-2D requires Vulkan and a supported file revision. The two included
 profiles cover parts of Chrono Trigger US and Terranigma PAL. Other files
 use Stock 2D. Some screens temporarily show Stock 2D even with HD enabled.
 
-In desktop Steam choose Games > Add a Non-Steam Game, select snes2DHD
-and add it. Return to Gaming Mode and launch it from Library > Non-Steam.
-If the app is missing from the list, add /usr/bin/flatpak and set the
-shortcut's Launch Options to  run io.github.nissifield.snes2DHD
+STEAM INPUT ON STEAM DECK AND LEGION GO S
 
-For Legion Go S or Steam Deck built-in controls, use the Gamepad template
-in Steam Input. For a GameSir, PS5 DualSense or Nintendo Switch Pro
-controller, connect it to SteamOS and choose Gamepad for that controller
-as well. If your GameSir offers XInput mode, try it if detection fails.
+In Desktop Mode, open Steam > Games > Add a Non-Steam Game and choose
+the installed snes2DHD app. If it is missing, browse to /usr/bin/flatpak.
+For a manual shortcut or to repair an old one, open its Properties and set
+
+    Target          /usr/bin/flatpak
+    Start In        /usr/bin
+    Launch Options  run io.github.nissifield.snes2DHD --big-picture
+
+Leave forced compatibility (Proton) off. Open the controller settings for
+this shortcut, enable Steam Input and apply the Gamepad template. Use this
+same Steam Library shortcut in both Desktop and Gaming Mode. Opening the
+app outside Steam can leave the built-in controls in the desktop layout,
+which sends keys and mouse clicks. The downloaded .flatpak is an installer.
+
+Look for r7 in the footer. Tap Controls and press D-pad Down. Look for
+Down and a controller name, which may say Xbox or virtual gamepad.
+If the D-pad shows Keyboard or a trigger shows Pointer, check the template
+for this shortcut and launch it again through Steam.
+
+For a GameSir, PS5 DualSense or Nintendo Switch Pro controller, connect
+it to SteamOS and choose Gamepad for that controller as well.
+If your GameSir offers XInput mode, try it if detection fails.
 The launcher shows how many SDL gamepads it sees. All pads share player
 one. You can connect or disconnect a controller while playing.
 
@@ -54,7 +68,7 @@ Menu/View, Options/Create or +/− are SNES Start/Select.
 
 OPEN THE SNES2DHD MENU DURING PLAY
 
-Look for r6 in the launcher footer. With a game running, hold View + Menu
+With a game running, hold View + Menu
 (SNES Select + Start) together for one second on the same pad. Release
 both before using the shortcut again. These buttons work individually
 as before. The emulator reserves the simultaneous press for its menu.
@@ -95,12 +109,3 @@ Use SNES Select (View on a standard Steam Input layout) to enter the
 box once unlocked. The center, weapon, armor and item rooms automatically
 use Stock 2D so equipment and the cursor stay aligned. Your HD-2D setting
 is preserved. HD-2D resumes on supported gameplay screens when you leave.
-
-STEAM INPUT ON STEAM DECK AND LEGION GO S
-
-Launch the installed build from its Steam shortcut in Gaming Mode. Select
-the Gamepad template for this shortcut. Open Controls and press the D-pad.
-The last direction and controller name should appear. Steam Input may
-show the built-in controls as an Xbox or virtual pad. If you see No gamepad,
-check the template and reopen the shortcut. Desktop controls can act as
-a mouse or keyboard when launched outside Steam.

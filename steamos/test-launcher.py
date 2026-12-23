@@ -5,6 +5,7 @@ import sys
 import tempfile
 import time
 import shutil
+from unittest.mock import Mock, patch
 from pathlib import Path
 
 sys.path.insert(0, sys.argv[1])
@@ -49,7 +50,10 @@ helper = c.CDLL(sys.argv[2])
 helper.attach.restype = c.c_void_p
 app = m.Launcher()
 assert app.register(None)
-app.activate()
+# A missing image service must not prevent the launcher from opening.
+with patch.object(m.Gdk.Texture, 'new_from_filename', side_effect=m.GLib.Error("image unavailable")) as load:
+    app.activate()
+    load.assert_called_once_with(str(m.ROOT / "banner.png"))
 for _ in range(50):
     spin(100)
     if app.window.is_active() and app.window.get_frame_clock().get_frame_counter() > 0:
@@ -94,6 +98,11 @@ press(1)
 press(14)
 press(0)
 assert app.stack.get_visible_child_name() == 'help'
+app.pointer_input(Mock(get_current_button=lambda: 1), 1, 10, 10)
+assert app.input_device.get_text().startswith("Pointer button 1")
+assert app.key(None, m.Gdk.KEY_Down, 0, 0)
+assert app.input_device.get_text() == "Keyboard  ·  Down"
+assert "Gamepad" in app.hint.get_text()
 press(12)
 assert app.input_device.get_text().startswith("Down  ·  ")
 assert app.pad.pad_name().decode() in app.input_device.get_text()

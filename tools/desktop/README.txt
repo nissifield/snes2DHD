@@ -1,4 +1,4 @@
-snes2DHD  /  Desktop Preview 4  /  Handheld pause controls (r6)
+snes2DHD  /  Desktop Preview 4  /  Gaming Mode startup and controls (r7)
 Chrono Trigger US and Terranigma PAL/EU
 Linux x86-64  ·  Fedora 45  ·  SDL3 + Vulkan
 
@@ -112,9 +112,9 @@ is preserved. HD-2D resumes on supported gameplay screens when you leave.
 
 STEAM INPUT ON STEAM DECK AND LEGION GO S
 
-Launch the installed build from its Steam shortcut in Gaming Mode. Select
-the Gamepad template for this shortcut. Open Controls and press the D-pad.
-The last direction and controller name should appear. Steam Input may
-show the built-in controls as an Xbox or virtual pad. If you see No gamepad,
-check the template and reopen the shortcut. Desktop controls can act as
-a mouse or keyboard when launched outside Steam.
+Use the same Steam Library shortcut in Desktop and Gaming Mode. Apply the
+Gamepad template for that shortcut. Opening the launcher outside Steam
+can leave handheld controls in the desktop keyboard and mouse layout.
+In Controls, press D-pad Down. Look for Down and the controller name.
+If you see Keyboard or Pointer while using the built-in controls, check
+the shortcut's template and reopen it through Steam.

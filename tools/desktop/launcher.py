@@ -13,7 +13,7 @@ os.environ.setdefault("SDL_GAMECONTROLLER_ALLOW_STEAM_VIRTUAL_GAMEPAD", "1")
 import gi
 gi.require_version("Gtk", "4.0")
 gi.require_version("Gdk", "4.0")
-from gi.repository import Gdk, GdkPixbuf, Gio, GLib, Gtk, Pango
+from gi.repository import Gdk, Gio, GLib, Gtk, Pango
 
 ROOT = Path(__file__).resolve().parent
 GAMES = Path.home() / "Games" / "snes2DHD"
@@ -168,12 +168,16 @@ class Launcher(Gtk.Application):
         home = column(12)
         home.add_css_class("panel")
         self.stack.add_named(home, "home")
-        image = GdkPixbuf.Pixbuf.new_from_file(str(ROOT / "banner.png"))
-        self.banner = Gtk.Picture.new_for_paintable(Gdk.Texture.new_for_pixbuf(image))
-        self.banner.set_can_shrink(True)
         art = Gtk.Overlay(vexpand=True)
         art.set_child(Gtk.Box())
-        art.add_overlay(self.banner)
+        # The bundled PNG must load even when Gaming Mode has no desktop image portal.
+        try:
+            image = Gdk.Texture.new_from_filename(str(ROOT / "banner.png"))
+            banner = Gtk.Picture.new_for_paintable(image)
+            banner.set_can_shrink(True)
+            art.add_overlay(banner)
+        except GLib.Error:
+            art.add_overlay(label("snes2DHD", "name"))
         home.append(art)
         self.title = label("", "name")
         self.title.set_ellipsize(Pango.EllipsizeMode.MIDDLE)
@@ -229,11 +233,16 @@ class Launcher(Gtk.Application):
         self.input_device = label("", "detail")
         self.input_device.set_ellipsize(Pango.EllipsizeMode.END)
         help_page.append(self.input_device)
+        clicks = Gtk.GestureClick()
+        clicks.set_button(0)
+        clicks.set_propagation_phase(Gtk.PropagationPhase.CAPTURE)
+        clicks.connect("pressed", self.pointer_input)
+        self.window.add_controller(clicks)
         for title, value in (("Move", "D-pad / stick · Arrows"), ("Pause menu", "Hold View + Menu · Esc"),
                              ("Also pause", "Both triggers · L3 · Tap top left"),
                              ("Change view", "R3 · F2"), ("B / A", "Bottom / right · Z / X"),
                              ("Y / X", "Left / top · A / S"), ("L / R", "Bumpers · Q / W"),
-                             ("Start / Select", "Menu / View · Enter / Shift"),
+                             ("Start / Select", "Menu / View · Enter / Right Shift"),
                              ("Save / load", "Pause menu · F5 / F9"), ("Fullscreen", "F11")):
             line = row()
             line.append(label(title, "caption"))
@@ -253,7 +262,7 @@ class Launcher(Gtk.Application):
         footer.append(self.hint)
         self.pad_status = label("", "caption")
         footer.append(self.pad_status)
-        footer.append(label("r6", "caption"))
+        footer.append(label("r7", "caption"))
         root.append(footer)
         self.pad = ctypes.CDLL(str(ROOT / "liblauncher_pad.so"))
         self.pad.pad_poll.restype = ctypes.c_char_p
@@ -333,13 +342,13 @@ class Launcher(Gtk.Application):
             b"nintendo": ("B", "A", "X", "Y"),
             b"ps": ("Cross", "Circle", "Triangle", "Square"),
         }.get(self.layout, ("Bottom", "Right face", "Top", "Left face"))
-        if self.pad_count <= 0:
-            hint = ("In Steam, choose the Gamepad layout for snes2DHD." if self.big else
+        if self.stack.get_visible_child_name() == "help":
+            hint = f"{back} / Esc   Back     Keyboard or pointer input? Use Steam’s Gamepad layout."
+        elif self.pad_count <= 0:
+            hint = ("Launch through Steam with the Gamepad layout. Tap Controls to check input." if self.big else
                     "Arrows   Move     Enter   Select     Esc   Back     F11   Fullscreen")
         elif self.stack.get_visible_child_name() == "settings":
             hint = f"Up / down   Move     Left / right   Change     {back}   Back"
-        elif self.stack.get_visible_child_name() == "help":
-            hint = f"{back}   Back"
         elif self.window.get_focus() in self.entries:
             hint = f"Bumpers   Page      {ok}   Choose      {back}   Back      {settings}   Settings      Start   Play"
         else:
@@ -421,7 +430,13 @@ class Launcher(Gtk.Application):
         except (GLib.Error, OSError) as error:
             self.settings_hint.set_text(str(error)[:100])
 
+    def pointer_input(self, gesture, count, x, y):
+        if self.stack.get_visible_child_name() == "help":
+            self.input_device.set_text(f"Pointer button {gesture.get_current_button()}  ·  Mouse or touch")
+
     def key(self, _, key, code, state):
+        if self.stack.get_visible_child_name() == "help":
+            self.input_device.set_text(f"Keyboard  ·  {Gdk.keyval_name(key) or code}")
         if key == Gdk.KEY_F11:
             if self.window.is_fullscreen():
                 self.window.unfullscreen()
